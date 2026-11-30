@@ -295,6 +295,7 @@
           <div id="intelMandis"></div>
         </div>
       </div>
+      <div id="intelRecommendations"></div>
     </div>
   </div>
 
@@ -814,15 +815,21 @@ async function loadMarketIntel(crop = "Tomato", grade = "A") {
   const cropSel = document.getElementById("intelCrop");
   if (!cropSel.options.length && data.available_crops) {
     cropSel.innerHTML = data.available_crops.map((c) => `<option value="${escapeHtml(c)}" ${c === crop ? "selected" : ""}>${escapeHtml(c)}</option>`).join("");
+  } else if (cropSel.value !== crop) {
+    cropSel.value = crop;
   }
+  const df = data.demand_forecast || {};
   document.getElementById("intelSummary").innerHTML = `
     <div class="kpi-card"><div class="kpi-label">Agmarknet Avg</div><div class="kpi-value">${formatINR(data.current_avg_modal)}</div></div>
     <div class="kpi-card"><div class="kpi-label">ML Predicted Price</div><div class="kpi-value" style="color:var(--emerald);">${formatINR(data.predicted_modal_price)}</div></div>
-    <div class="kpi-card"><div class="kpi-label">Forecast Trend</div><div class="kpi-value">${escapeHtml(data.trend)}</div></div>
-    <div class="kpi-card"><div class="kpi-label">Top Mandi</div><div class="kpi-value" style="font-size:1.15rem;">${escapeHtml(data.best_mandi)}</div></div>
+    <div class="kpi-card"><div class="kpi-label">Demand Forecast</div><div class="kpi-value" style="font-size:1.25rem;">${escapeHtml(df.demand_level || data.trend)} (${df.demand_score || 70}/100)</div></div>
+    <div class="kpi-card"><div class="kpi-label">Recommended Mandi</div><div class="kpi-value" style="font-size:1.15rem;">${escapeHtml(data.best_mandi)}</div></div>
   `;
   renderMarketChart(document.getElementById("intelChart"), data.historical_series);
   renderMandiBars(document.getElementById("intelMandis"), data.mandi_comparison);
+  renderDemandRecommendations(document.getElementById("intelRecommendations"), data, (pickedCrop) => {
+    loadMarketIntel(pickedCrop, document.getElementById("intelGrade").value);
+  });
 }
 
 document.getElementById("loadIntelBtn").addEventListener("click", () => {

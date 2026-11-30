@@ -1,16 +1,17 @@
 """
-ML Price Prediction Engine trained on Agmarknet / data.gov.in / eNAM historical records.
-Uses pure-Python Ridge/Linear Regression over recent time-series prices + quality grade adjustments
-so it runs natively with zero binary wheel dependencies.
+ML Price & Demand Forecasting Engine trained on Agmarknet / data.gov.in / eNAM
+historical records combined with live AI-KrishiSeva bidding signals.
+Uses pure-Python Ridge/Linear Regression over price & arrival time-series so it
+runs natively with zero binary wheel dependencies.
 """
 
 from datetime import timedelta
 from typing import Any, Dict, List
 
-from django.db.models import Avg
+from django.db.models import Avg, Count
 from django.utils import timezone
 
-from core.models import MarketPriceRecord
+from core.models import Bid, CropListing, MarketPriceRecord
 
 GRADE_MULTIPLIERS = {
     "A": 1.08,
@@ -33,7 +34,7 @@ DEFAULT_CROP_BASELINES = {
 
 
 def _linear_regression_forecast(ys: List[float], horizon_steps: int = 3) -> Dict[str, float]:
-    """Fits y = a + b*x on ordered price series and extrapolates horizon_steps ahead."""
+    """Fits y = a + b*x on ordered series and extrapolates horizon_steps ahead."""
     n = len(ys)
     if n == 0:
         return {"predicted": 2500.0, "slope": 0.0, "r2": 0.5}
@@ -46,10 +47,9 @@ def _linear_regression_forecast(ys: List[float], horizon_steps: int = 3) -> Dict
     ss_xx = sum((x - mean_x) ** 2 for x in xs)
     ss_xy = sum((x - mean_x) * (y - mean_y) for x, y in zip(xs, ys))
 
-    # Light ridge regularization prevents wild extrapolation on short series
     slope = ss_xy / (ss_xx + 1.5)
     intercept = mean_y - slope * mean_x
-    pred = max(200.0, intercept + slope * (n - 1 + horizon_steps))
+    pred = max(5.0, intercept + slope * (n - 1 + horizon_steps))
 
     ss_tot = sum((y - mean_y) ** 2 for y in ys) or 1.0
     ss_res = sum((y - (intercept + slope * x)) ** 2 for x, y in zip(xs, ys))
@@ -58,8 +58,89 @@ def _linear_regression_forecast(ys: List[float], horizon_steps: int = 3) -> Dict
     return {"predicted": pred, "slope": slope, "r2": r2}
 
 
+def _compute_crop_demand_signals(
+    crop_name: str,
+    records: List[MarketPriceRecord],
+    slope: float,
+    avg_modal: float,
+) -> Dict[str, Any]:
+    """Combines historical Agmarknet arrivals with live platform bid density."""
+    live_listings = CropListing.objects.filter(crop_name__icontains=crop_name.strip())
+    listing_count = live_listings.count()
+    open_count = live_listings.filter(status=CropListing.Status.OPEN).count()
+    bid_count = Bid.objects.filter(listing__crop_name__icontains=crop_name.strip()).count()
+    bids_per_lot = round(bid_count / max(1, listing_count), 2) if listing_count else 1.5
+
+    arrivals = [float(r.arrival_tonnes) for r in records] if records else [28.0, 30.0, 32.5]
+    avg_arrival = sum(arrivals) / len(arrivals)
+    arrival_reg = _linear_regression_forecast(arrivals, horizon_steps=2)
+
+    # Demand score (0-100): boosted by upward price momentum, bid competition, and healthy arrivals
+    momentum_pct = (slope / max(avg_modal, 100.0)) * 100.0
+    score = int(
+        max(
+            35,
+            min(
+                98,
+                58
+                + momentum_pct * 8.5
+                + min(20, bids_per_lot * 7.5)
+                + (6 if open_count > 0 else 0),
+            ),
+        )
+    )
+
+    if score >= 75:
+        demand_level = "High Demand"
+    elif score >= 58:
+        demand_level = "Moderate-High"
+    else:
+        demand_level = "Steady"
+
+    # Weekly demand projection scales with arrival throughput & demand intensity
+    demand_multiplier = 1.0 + (score - 50) / 150.0
+    forecasted_7d_tonnes = round(max(12.0, arrival_reg["predicted"] * 1.45 * demand_multiplier), 1)
+
+    return {
+        "demand_score": score,
+        "demand_level": demand_level,
+        "avg_daily_arrival_tonnes": round(avg_arrival, 1),
+        "forecasted_7d_demand_tonnes": forecasted_7d_tonnes,
+        "live_open_lots": open_count,
+        "live_bid_count": bid_count,
+        "bids_per_lot": bids_per_lot,
+    }
+
+
+def get_top_demand_crops(limit: int = 5) -> List[Dict[str, Any]]:
+    """Ranks crops by demand score and price momentum for market recommendations."""
+    crop_names = sorted(
+        set(MarketPriceRecord.objects.values_list("crop_name", flat=True))
+        | set(DEFAULT_CROP_BASELINES.keys())
+    )
+    ranked = []
+    for cname in crop_names[:10]:
+        qs = MarketPriceRecord.objects.filter(crop_name=cname).order_by("price_date")
+        recs = list(qs)
+        prices = [float(r.modal_price) for r in recs] if recs else [DEFAULT_CROP_BASELINES.get(cname, 2500.0)]
+        avg_m = sum(prices) / len(prices)
+        reg = _linear_regression_forecast(prices, horizon_steps=3)
+        sig = _compute_crop_demand_signals(cname, recs, reg["slope"], avg_m)
+        ranked.append(
+            {
+                "crop_name": cname,
+                "demand_score": sig["demand_score"],
+                "demand_level": sig["demand_level"],
+                "predicted_modal_price": round(reg["predicted"], 2),
+                "forecasted_7d_demand_tonnes": sig["forecasted_7d_demand_tonnes"],
+            }
+        )
+    ranked.sort(key=lambda x: x["demand_score"], reverse=True)
+    return ranked[:limit]
+
+
 def predict_crop_price(crop_name: str, quality_grade: str = "A", mandi_name: str = "") -> Dict[str, Any]:
-    """Predicts modal price per quintal and returns mandi comparison + historical trend."""
+    """Predicts price, demand forecast, and actionable mandi/timing recommendations."""
     qs = MarketPriceRecord.objects.filter(crop_name__icontains=crop_name.strip())
     if mandi_name:
         mandi_qs = qs.filter(mandi_name__icontains=mandi_name.strip())
@@ -90,16 +171,62 @@ def predict_crop_price(crop_name: str, quality_grade: str = "A", mandi_name: str
     else:
         trend = "Stable"
 
-    # Cross-mandi comparison for the crop
+    demand = _compute_crop_demand_signals(crop_name, records, slope, avg_modal)
+
+    # Cross-mandi comparison
     all_crop_records = MarketPriceRecord.objects.filter(crop_name__icontains=crop_name.strip())
     mandi_stats = list(
         all_crop_records.values("mandi_name", "state")
-        .annotate(avg_modal=Avg("modal_price"), avg_max=Avg("max_price"), avg_min=Avg("min_price"))
+        .annotate(
+            avg_modal=Avg("modal_price"),
+            avg_max=Avg("max_price"),
+            avg_min=Avg("min_price"),
+            lot_days=Count("id"),
+        )
         .order_by("-avg_modal")
     )
 
     best_mandi = mandi_stats[0]["mandi_name"] if mandi_stats else "Shimoga APMC"
     best_mandi_price = float(mandi_stats[0]["avg_modal"]) if mandi_stats else predicted_modal
+    price_premium_pct = round(((best_mandi_price - avg_modal) / max(avg_modal, 1.0)) * 100.0, 1)
+
+    if trend == "Rising" and demand["demand_score"] >= 68:
+        timing_action = "Hold 2–4 Days or List with Higher Reserve"
+        timing_reason = (
+            f"Upward price momentum (+{round(slope, 1)}/period) with {demand['demand_level']} "
+            f"({demand['demand_score']}/100). Target {best_mandi} buyers."
+        )
+    elif trend == "Cooling":
+        timing_action = "Sell Immediately via Live Bidding"
+        timing_reason = (
+            f"Prices show slight cooling; lock current bids near INR {round(avg_modal, 0)}/qtl before arrival surge."
+        )
+    else:
+        timing_action = "List Now for Competitive Bidding"
+        timing_reason = (
+            f"Steady {demand['demand_level']} ({demand['forecasted_7d_demand_tonnes']}T 7-day demand). "
+            f"Suggested reserve: INR {round(predicted_modal * 0.95, 0)}/qtl."
+        )
+
+    recommended_reserve_price = round(predicted_modal * 0.95, 2)
+
+    forward_outlook = [
+        {
+            "horizon": "+3 Days",
+            "projected_modal_price": round(predicted_modal * 0.99, 2),
+            "projected_demand_tonnes": round(demand["forecasted_7d_demand_tonnes"] * 0.45, 1),
+        },
+        {
+            "horizon": "+7 Days",
+            "projected_modal_price": predicted_modal,
+            "projected_demand_tonnes": demand["forecasted_7d_demand_tonnes"],
+        },
+        {
+            "horizon": "+14 Days",
+            "projected_modal_price": round(max(200.0, predicted_modal + slope * 1.5), 2),
+            "projected_demand_tonnes": round(demand["forecasted_7d_demand_tonnes"] * 1.95, 1),
+        },
+    ]
 
     series = [
         {
@@ -135,6 +262,16 @@ def predict_crop_price(crop_name: str, quality_grade: str = "A", mandi_name: str
         "confidence_pct": confidence,
         "best_mandi": best_mandi,
         "best_mandi_price": round(best_mandi_price, 2),
+        "demand_forecast": demand,
+        "forward_outlook": forward_outlook,
+        "recommendations": {
+            "timing_action": timing_action,
+            "timing_reason": timing_reason,
+            "recommended_reserve_price": recommended_reserve_price,
+            "best_mandi": best_mandi,
+            "best_mandi_premium_pct": price_premium_pct,
+            "top_demand_crops": get_top_demand_crops(limit=4),
+        },
         "mandi_comparison": [
             {
                 "mandi_name": m["mandi_name"],
@@ -146,6 +283,6 @@ def predict_crop_price(crop_name: str, quality_grade: str = "A", mandi_name: str
             for m in mandi_stats
         ],
         "historical_series": series,
-        "model": "AI-KrishiSeva Ridge Time-Series + Grade Regressor (Agmarknet-trained)",
+        "model": "AI-KrishiSeva Ridge Price & Demand Forecaster (Agmarknet + Live Bids)",
         "dataset_attribution": "Agmarknet / data.gov.in / eNAM Open Price Data",
     }

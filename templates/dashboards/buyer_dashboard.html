@@ -135,6 +135,7 @@
         <div class="card" style="box-shadow:none;"><div id="bIntelChart"></div></div>
         <div class="card" style="box-shadow:none;"><div id="bIntelMandis"></div></div>
       </div>
+      <div id="bIntelRecommendations"></div>
     </div>
   </div>
 
@@ -419,15 +420,21 @@ async function loadBuyerIntel(crop = "Tomato") {
   const sel = document.getElementById("bIntelCrop");
   if (!sel.options.length && data.available_crops) {
     sel.innerHTML = data.available_crops.map((c) => `<option value="${escapeHtml(c)}" ${c === crop ? "selected" : ""}>${escapeHtml(c)}</option>`).join("");
+  } else if (sel.value !== crop) {
+    sel.value = crop;
   }
+  const df = data.demand_forecast || {};
   document.getElementById("bIntelSummary").innerHTML = `
     <div class="kpi-card"><div class="kpi-label">Current Avg</div><div class="kpi-value">${formatINR(data.current_avg_modal)}</div></div>
     <div class="kpi-card"><div class="kpi-label">ML Forecast</div><div class="kpi-value" style="color:var(--emerald);">${formatINR(data.predicted_modal_price)}</div></div>
-    <div class="kpi-card"><div class="kpi-label">Trend</div><div class="kpi-value">${escapeHtml(data.trend)}</div></div>
-    <div class="kpi-card"><div class="kpi-label">Best Mandi</div><div class="kpi-value" style="font-size:1.15rem;">${escapeHtml(data.best_mandi)}</div></div>
+    <div class="kpi-card"><div class="kpi-label">Demand Score</div><div class="kpi-value" style="font-size:1.25rem;">${escapeHtml(df.demand_level || data.trend)} (${df.demand_score || 70}/100)</div></div>
+    <div class="kpi-card"><div class="kpi-label">Recommended Mandi</div><div class="kpi-value" style="font-size:1.15rem;">${escapeHtml(data.best_mandi)}</div></div>
   `;
   renderMarketChart(document.getElementById("bIntelChart"), data.historical_series);
   renderMandiBars(document.getElementById("bIntelMandis"), data.mandi_comparison);
+  renderDemandRecommendations(document.getElementById("bIntelRecommendations"), data, (pickedCrop) => {
+    loadBuyerIntel(pickedCrop);
+  });
 }
 
 document.getElementById("bLoadIntelBtn").addEventListener("click", () => {

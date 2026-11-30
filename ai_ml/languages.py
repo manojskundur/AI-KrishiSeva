@@ -49,6 +49,7 @@ LOCALIZED_RESPONSES: Dict[str, Dict[str, str]] = {
         "voice_crop_filled": "Filled your crop form: {quantity} {unit} of {crop} (Grade {grade}) with minimum price {min_price} rupees. Please check the photo if needed and tap Publish Crop.",
         "equipment_nav": "Opening the Equipment Marketplace. You can use your {points} loyalty points for extra discounts on seeds, fertilizers, and tools.",
         "login_help": "To sign in or register free as a farmer: Step 1, enter your 10-digit mobile number. Step 2, enter your 12-digit Aadhaar card number. Step 3, tap Request OTP and enter the 6-digit code.",
+        "demand_forecast_template": "Demand forecast for {crop}: {demand_level} (score {score} out of 100), projected 7-day demand is {tonnes} tonnes. Recommendation: {action}. Best mandi: {best_mandi} at INR {best_price:.0f}/quintal.",
     },
     "hi": {
         "greeting": "नमस्ते! मैं AI-KrishiSeva हूँ। मुझसे मंडी के ताज़ा भाव, कौन-सी बोली स्वीकार करें, फसल कैसे सूचीबद्ध करें, या भुगतान और रिवॉर्ड पॉइंट्स के बारे में पूछें।",
@@ -64,6 +65,7 @@ LOCALIZED_RESPONSES: Dict[str, Dict[str, str]] = {
         "voice_crop_filled": "आपकी फसल की जानकारी भर दी गई है: {quantity} {unit} {crop} (ग्रेड {grade}), न्यूनतम मूल्य {min_price} रुपये। कृपया 'Publish Crop' बटन दबाएं।",
         "equipment_nav": "उपकरण बाज़ार खोला जा रहा है। आप बीज, खाद और औज़ारों पर छूट के लिए अपने {points} लॉयल्टी पॉइंट्स का उपयोग कर सकते हैं।",
         "login_help": "किसान लॉगिन या मुफ़्त पंजीकरण के लिए: पहले अपना 10 अंकों का मोबाइल नंबर डालें, फिर 12 अंकों का आधार नंबर डालें, और 'Request OTP' दबाकर 6 अंकों का OTP भरें।",
+        "demand_forecast_template": "{crop} की मांग का अनुमान: {demand_level} (स्कोर {score}/100), अगले 7 दिनों की संभावित मांग {tonnes} टन है। सलाह: {action}। सबसे अच्छी मंडी: {best_mandi} (₹{best_price:.0f}/क्विंटल)।",
     },
     "kn": {
         "greeting": "ನಮಸ್ಕಾರ! ನಾನು AI-KrishiSeva. ಮಾರುಕಟ್ಟೆ ಬೆಲೆಗಳು, ಯಾವ ಬಿಡ್ ಒಪ್ಪಿಕೊಳ್ಳಬೇಕು, ಬೆಳೆ ಪಟ್ಟಿ ಮಾಡುವುದು ಹೇಗೆ, ಅಥವಾ ಪಾವತಿ ಮತ್ತು ರಿವಾರ್ಡ್ ಪಾಯಿಂಟ್‌ಗಳ ಬಗ್ಗೆ ಕೇಳಿ.",
@@ -79,6 +81,7 @@ LOCALIZED_RESPONSES: Dict[str, Dict[str, str]] = {
         "voice_crop_filled": "ನಿಮ್ಮ ಬೆಳೆ ವಿವರಗಳನ್ನು ತುಂಬಲಾಗಿದೆ: {quantity} {unit} {crop} (ಗ್ರೇಡ್ {grade}), ಕನಿಷ್ಠ ಬೆಲೆ {min_price} ರೂಪಾಯಿ. ದಯವಿಟ್ಟು 'Publish Crop' ಬಟನ್ ಒತ್ತಿ.",
         "equipment_nav": "ಕೃಷಿ ಉಪಕರಣ ಮಾರುಕಟ್ಟೆ ತೆರೆಯಲಾಗುತ್ತಿದೆ. ಬೀಜ ಮತ್ತು ಗೊಬ್ಬರಗಳ ಮೇಲೆ ರಿಯಾಯಿತಿ ಪಡೆಯಲು ನಿಮ್ಮ {points} ಪಾಯಿಂಟ್‌ಗಳನ್ನು ಬಳಸಬಹುದು.",
         "login_help": "ರೈತ ಲಾಗಿನ್ ಅಥವಾ ಉಚಿತ ನೋಂದಣಿಗಾಗಿ: 1) ನಿಮ್ಮ 10 ಅಂಕಿಯ ಮೊಬೈಲ್ ಸಂಖ್ಯೆ ನಮೂದಿಸಿ, 2) 12 ಅಂಕಿಯ ಆಧಾರ್ ಸಂಖ್ಯೆ ನಮೂದಿಸಿ, 3) 'Request OTP' ಒತ್ತಿ 6 ಅಂಕಿಯ OTP ಹಾಕಿ.",
+        "demand_forecast_template": "{crop} ಬೇಡಿಕೆ ಮುನ್ಸೂಚನೆ: {demand_level} (ಅಂಕ {score}/100), ಮುಂದಿನ 7 ದಿನಗಳ ಬೇಡಿಕೆ {tonnes} ಟನ್. ಸಲಹೆ: {action}. ಉತ್ತಮ ಮಂಡಿ: {best_mandi} (₹{best_price:.0f}/ಕ್ವಿಂಟಾಲ್).",
     },
 }
 

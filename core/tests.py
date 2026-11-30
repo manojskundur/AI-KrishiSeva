@@ -260,10 +260,25 @@ class AgriConnectEndToEndTests(TestCase):
         self.assertEqual(topup_resp.status_code, 201)
         self.assertEqual(topup_resp.json()["balance"], 10000.0)
 
-        # 9. Market Intelligence ML & Multilingual AI Voice Assistant
+        # 9. Market Intelligence ML (Price + Demand Forecasting + Recommendations) & Multilingual AI
         intel = farmer_c.get("/api/market/intelligence/?crop=Tomato&grade=A")
         self.assertEqual(intel.status_code, 200)
-        self.assertGreater(intel.json()["predicted_modal_price"], 0)
+        intel_data = intel.json()
+        self.assertGreater(intel_data["predicted_modal_price"], 0)
+        self.assertIn("demand_score", intel_data["demand_forecast"])
+        self.assertGreater(intel_data["demand_forecast"]["forecasted_7d_demand_tonnes"], 0)
+        self.assertEqual(len(intel_data["forward_outlook"]), 3)
+        self.assertTrue(len(intel_data["recommendations"]["timing_action"]) > 5)
+        self.assertGreater(len(intel_data["recommendations"]["top_demand_crops"]), 0)
+
+        for lang in ("en", "hi", "kn"):
+            df_chat = farmer_c.post(
+                "/api/ai/chat/",
+                data={"message": "What is Tomato demand forecast?", "language": lang},
+                content_type="application/json",
+            )
+            self.assertEqual(df_chat.status_code, 200)
+            self.assertEqual(df_chat.json()["intent"], "demand_forecast")
 
         langs = farmer_c.get("/api/ai/languages/")
         self.assertEqual(langs.json()["total_languages"], 23)  # 22 Scheduled Indian Languages + English

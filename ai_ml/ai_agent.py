@@ -153,7 +153,9 @@ def _detect_intent(text: str, action_hint: str = "") -> str:
         return "payment_guide"
     if any(w in lower for w in ("point", "reward", "discount", "पॉइंट", "रिवॉर्ड", "ಪಾಯಿಂಟ್")):
         return "rewards_info"
-    if any(w in lower for w in ("price", "rate", "mandi", "forecast", "predict", "market", "भाव", "मंडी", "ಬೆಲೆ", "ಮಂಡಿ")):
+    if any(w in lower for w in ("demand", "recommend", "forecast", "hold", "when to sell", "मांग", "सलाह", "ಅನುಮಾನ", "ಬೇಡಿಕೆ", "ಶಿಫಾರಸು")):
+        return "demand_forecast"
+    if any(w in lower for w in ("price", "rate", "mandi", "predict", "market", "भाव", "मंडी", "ಬೆಲೆ", "ಮಂಡಿ")):
         return "price_check"
     return "general"
 
@@ -290,6 +292,19 @@ def generate_ai_reply(
         ui_action = {"type": "navigate_tab", "tab": "tabEquipment"}
     elif intent == "login_help":
         fallback_reply = get_template(lang_code, "login_help")
+    elif intent == "demand_forecast":
+        df = forecast["demand_forecast"]
+        rec = forecast["recommendations"]
+        fallback_reply = get_template(lang_code, "demand_forecast_template").format(
+            crop=forecast["crop_name"],
+            demand_level=df["demand_level"],
+            score=df["demand_score"],
+            tonnes=df["forecasted_7d_demand_tonnes"],
+            action=rec["timing_action"],
+            best_mandi=forecast["best_mandi"],
+            best_price=forecast["best_mandi_price"],
+        )
+        ui_action = {"type": "navigate_tab", "tab": "tabIntel", "crop": forecast["crop_name"]}
     elif intent == "price_check":
         fallback_reply = get_template(lang_code, "price_template").format(
             crop=forecast["crop_name"],

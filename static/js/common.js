@@ -162,6 +162,69 @@ function renderMandiBars(containerEl, mandis) {
     .join("");
 }
 
+function renderDemandRecommendations(containerEl, data, onSelectCrop = null) {
+  if (!containerEl || !data) return;
+  const df = data.demand_forecast || {};
+  const rec = data.recommendations || {};
+  const outlook = data.forward_outlook || [];
+  const topCrops = rec.top_demand_crops || [];
+
+  const demandBadge = df.demand_score >= 75 ? "pill-green" : df.demand_score >= 58 ? "pill-amber" : "pill-gray";
+
+  containerEl.innerHTML = `
+    <div class="grid grid-2" style="align-items:start; margin-top:16px;">
+      <div class="card" style="box-shadow:none;">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+          <h3 style="margin:0;">Demand Forecast &amp; Market Recommendation</h3>
+          <span class="pill ${demandBadge}">${escapeHtml(df.demand_level || "Steady")} • ${df.demand_score || 60}/100</span>
+        </div>
+        <div class="alert-banner alert-success" style="margin-top:12px;">
+          <strong>Recommended Action:</strong> ${escapeHtml(rec.timing_action || "")}<br>
+          <span style="font-size:0.88rem;">${escapeHtml(rec.timing_reason || "")}</span>
+        </div>
+        <div style="display:flex; gap:14px; flex-wrap:wrap; font-size:0.88rem; color:var(--muted);">
+          <span>7-Day Demand: <strong style="color:var(--text);">${df.forecasted_7d_demand_tonnes || 0} Tonnes</strong></span>
+          <span>Live Bid Interest: <strong style="color:var(--text);">${df.bids_per_lot || 0} bids/lot</strong></span>
+          <span>Suggested Reserve: <strong style="color:var(--emerald);">${formatINR(rec.recommended_reserve_price)}/qtl</strong></span>
+        </div>
+        <div class="table-wrap" style="margin-top:12px;">
+          <table>
+            <thead><tr><th>Horizon</th><th>Projected Price</th><th>Projected Demand</th></tr></thead>
+            <tbody>
+              ${outlook.map((o) => `<tr><td>${escapeHtml(o.horizon)}</td><td><strong>${formatINR(o.projected_modal_price)}</strong></td><td>${o.projected_demand_tonnes} T</td></tr>`).join("")}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card" style="box-shadow:none;">
+        <h3 style="margin-top:0;">High-Demand Crops Right Now</h3>
+        <p style="color:var(--muted); font-size:0.86rem; margin-top:0;">Ranked by Agmarknet arrival absorption, price trend &amp; live buyer bidding activity.</p>
+        <div class="grid" style="gap:10px;">
+          ${topCrops.map((c) => `
+            <div style="border:1px solid var(--border); border-radius:10px; padding:10px 12px; display:flex; justify-content:space-between; align-items:center; gap:8px;">
+              <div>
+                <strong>${escapeHtml(c.crop_name)}</strong>
+                <div style="font-size:0.82rem; color:var(--muted);">Forecast: ${formatINR(c.predicted_modal_price)}/qtl • ${c.forecasted_7d_demand_tonnes}T/wk</div>
+              </div>
+              <div style="display:flex; gap:6px; align-items:center;">
+                <span class="pill ${c.demand_score >= 75 ? 'pill-green' : 'pill-amber'}">${c.demand_score}/100</span>
+                ${onSelectCrop ? `<button type="button" class="btn btn-outline btn-sm" data-rec-crop="${escapeHtml(c.crop_name)}">View</button>` : ""}
+              </div>
+            </div>
+          `).join("")}
+        </div>
+      </div>
+    </div>
+  `;
+
+  if (onSelectCrop) {
+    containerEl.querySelectorAll("[data-rec-crop]").forEach((btn) => {
+      btn.addEventListener("click", () => onSelectCrop(btn.getAttribute("data-rec-crop")));
+    });
+  }
+}
+
 function stopVoicePlayback() {
   if ("speechSynthesis" in window) {
     try {
