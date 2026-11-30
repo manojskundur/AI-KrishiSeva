@@ -17,6 +17,9 @@ urlpatterns = [
     path("farmer/dashboard/", views_pages.farmer_dashboard_page, name="farmer_dashboard"),
     path("buyer/dashboard/", views_pages.buyer_dashboard_page, name="buyer_dashboard"),
     path("admin/dashboard/", views_pages.admin_dashboard_page, name="admin_dashboard"),
+    # Automated Printable Invoices
+    path("invoices/transaction/<int:tx_id>/", views_pages.transaction_invoice_page, name="transaction_invoice"),
+    path("invoices/equipment/<int:order_id>/", views_pages.equipment_invoice_page, name="equipment_invoice"),
     # Auth APIs
     path("api/auth/request-otp/", views_api.api_request_otp, name="api_request_otp"),
     path("api/auth/verify-otp/", views_api.api_verify_otp, name="api_verify_otp"),
@@ -54,4 +57,6 @@ urlpatterns = [
     # Admin Oversight APIs
     path("api/admin/overview/", views_api.api_admin_overview, name="api_admin_overview"),
     path("api/admin/users/<int:user_id>/toggle-status/", views_api.api_admin_toggle_user, name="api_admin_toggle_user"),
+    # Automated Transaction Reports API (CSV & JSON)
+    path("api/reports/transactions/", views_api.api_transaction_reports, name="api_transaction_reports"),
 ]

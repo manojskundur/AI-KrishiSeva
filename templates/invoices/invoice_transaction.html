@@ -1,0 +1,124 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}{{ invoice_number }} — AI-KrishiSeva Invoice{% endblock %}
+
+{% block head_extra %}
+<style>
+  .invoice-sheet {
+    background: #ffffff;
+    color: #111827;
+    border-radius: 16px;
+    padding: 32px;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
+    max-width: 860px;
+    margin: 26px auto;
+  }
+  .invoice-sheet h1, .invoice-sheet h2, .invoice-sheet h3 {
+    color: #14532d;
+    text-shadow: none;
+  }
+  .invoice-sheet table th {
+    background: #f0fdf4;
+    color: #14532d;
+  }
+  .invoice-sheet table td, .invoice-sheet table th {
+    color: #111827;
+    border-bottom: 1px solid #d1d5db;
+  }
+  @media print {
+    body { background: #ffffff !important; }
+    .topbar, .no-print { display: none !important; }
+    .invoice-sheet { box-shadow: none; margin: 0; padding: 10px; max-width: 100%; }
+  }
+</style>
+{% endblock %}
+
+{% block nav_links %}
+  <button class="btn btn-primary btn-sm" onclick="window.print()">Print / Save PDF</button>
+  <a href="javascript:window.close()" class="btn btn-outline btn-sm">Close</a>
+{% endblock %}
+
+{% block content %}
+<div class="container">
+  <div class="invoice-sheet">
+    <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:16px; border-bottom:2px solid #15803d; padding-bottom:18px;">
+      <div style="display:flex; align-items:center; gap:12px;">
+        <img src="{% static 'img/krishiseva_logo.jpg' %}" alt="AI-KrishiSeva" style="width:48px;height:48px;border-radius:10px;object-fit:cover;border:1px solid #bbf7d0;">
+        <div>
+          <h1 style="margin:0; font-size:1.5rem;">AI-KrishiSeva</h1>
+          <div style="font-size:0.86rem; color:#4b5563;">Direct Farmer-to-Buyer Agricultural Trade Invoice</div>
+        </div>
+      </div>
+      <div style="text-align:right;">
+        <div style="font-size:1.15rem; font-weight:800; color:#14532d;">{{ invoice_number }}</div>
+        <div style="font-size:0.86rem; color:#4b5563;">Receipt Ref: {{ receipt_number }}</div>
+        <div style="font-size:0.86rem; color:#4b5563;">Issued: {{ tx.created_at|date:"d M Y, H:i" }}</div>
+        <span style="display:inline-block; margin-top:6px; padding:3px 10px; border-radius:999px; font-size:0.78rem; font-weight:700; background:{% if is_verified %}#dcfce7;color:#14532d{% else %}#fef3c7;color:#92400e{% endif %};">
+          {{ tx.get_verification_status_display|upper }}
+        </span>
+      </div>
+    </div>
+
+    <div class="grid grid-2" style="margin:20px 0;">
+      <div style="background:#f9fafb; border:1px solid #e5e7eb; border-radius:10px; padding:14px;">
+        <div style="font-size:0.78rem; font-weight:700; color:#15803d; text-transform:uppercase;">Seller (Farmer)</div>
+        <div style="font-weight:700; font-size:1.02rem; margin-top:4px;">{{ farmer.full_name|default:farmer.username }}</div>
+        <div style="font-size:0.88rem; color:#4b5563;">Location: {{ farmer.location|default:listing.location }}</div>
+        <div style="font-size:0.88rem; color:#4b5563;">Mobile: {{ farmer.mobile|default:"-" }}</div>
+        <div style="font-size:0.88rem; color:#4b5563;">Aadhaar KYC: {{ farmer.masked_aadhaar }}</div>
+      </div>
+      <div style="background:#f9fafb; border:1px solid #e5e7eb; border-radius:10px; padding:14px;">
+        <div style="font-size:0.78rem; font-weight:700; color:#b45309; text-transform:uppercase;">Buyer</div>
+        <div style="font-weight:700; font-size:1.02rem; margin-top:4px;">{{ buyer.business_name|default:buyer.full_name }}</div>
+        <div style="font-size:0.88rem; color:#4b5563;">Contact: {{ buyer.full_name|default:buyer.username }}</div>
+        <div style="font-size:0.88rem; color:#4b5563;">Mobile: {{ buyer.mobile|default:"-" }}</div>
+        <div style="font-size:0.88rem; color:#4b5563;">Aadhaar KYC: {{ buyer.masked_aadhaar }}</div>
+      </div>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Produce Description</th>
+            <th>Category / Grade</th>
+            <th>Quantity</th>
+            <th>Rate / Unit (₹)</th>
+            <th>Line Total (₹)</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>{{ listing.crop_name }}</strong><br><small style="color:#4b5563;">Origin: {{ listing.location }}</small></td>
+            <td>{{ listing.category }} • Grade {{ listing.quality_grade }}</td>
+            <td>{{ listing.quantity }} {{ listing.unit }}</td>
+            <td>₹{{ unit_rate|floatformat:2 }}</td>
+            <td><strong>₹{{ tx.amount|floatformat:2 }}</strong></td>
+          </tr>
+          <tr>
+            <td colspan="4" style="text-align:right; color:#4b5563;">Middleman / Farmer Platform Commission</td>
+            <td><strong style="color:#15803d;">₹{{ platform_fee }} (0% Free)</strong></td>
+          </tr>
+          <tr>
+            <td colspan="4" style="text-align:right; font-size:1.05rem;"><strong>Total Settlement Amount</strong></td>
+            <td style="font-size:1.15rem; color:#14532d;"><strong>₹{{ tx.amount|floatformat:2 }}</strong></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div style="margin-top:20px; background:#f0fdf4; border:1px solid #bbf7d0; border-radius:10px; padding:14px; font-size:0.9rem;">
+      <strong>Payment &amp; UTR Audit Details:</strong><br>
+      Method: <strong>{{ tx.get_payment_method_display }}</strong> |
+      UTR Reference: <strong>{{ tx.utr_number|default:"Pending Buyer Submission" }}</strong> |
+      Verified At: <strong>{% if tx.verified_at %}{{ tx.verified_at|date:"d M Y, H:i" }}{% else %}Pending{% endif %}</strong>
+      {% if tx.admin_notes %}<br>Admin Note: {{ tx.admin_notes }}{% endif %}
+    </div>
+
+    <div class="no-print" style="margin-top:20px; display:flex; gap:10px; justify-content:flex-end; flex-wrap:wrap;">
+      <a href="/api/reports/transactions/?report_type=trades&format=csv" class="btn btn-outline" style="color:#14532d; border-color:#15803d;">Download Trades CSV Report</a>
+      <button type="button" class="btn btn-primary" onclick="window.print()">Print / Save PDF Invoice</button>
+    </div>
+  </div>
+</div>
+{% endblock %}

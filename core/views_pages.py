@@ -7,11 +7,13 @@ HTML page views for AgriConnect AI:
 """
 
 from django.conf import settings
-from django.shortcuts import redirect, render
+from django.http import HttpResponseForbidden
+from django.shortcuts import get_object_or_404, redirect, render
 
 from ai_ml.languages import SCHEDULED_LANGUAGES
 
-from .models import CropListing, Transaction, User
+from .models import CropListing, EquipmentOrder, Transaction, User
+from .reporting import build_equipment_invoice_context, build_transaction_invoice_context
 from .security import page_role_required
 
 
@@ -148,3 +150,24 @@ def admin_dashboard_page(request):
 
 def api_docs_page(request):
     return render(request, "api_docs.html")
+
+
+def transaction_invoice_page(request, tx_id: int):
+    if not request.user.is_authenticated:
+        return redirect("landing")
+    tx = get_object_or_404(
+        Transaction.objects.select_related("listing", "farmer", "buyer", "verified_by"),
+        id=tx_id,
+    )
+    if request.user.role != User.Role.ADMIN and request.user.id not in (tx.farmer_id, tx.buyer_id):
+        return HttpResponseForbidden("You do not have permission to view this invoice.")
+    return render(request, "invoices/invoice_transaction.html", build_transaction_invoice_context(tx))
+
+
+def equipment_invoice_page(request, order_id: int):
+    if not request.user.is_authenticated:
+        return redirect("landing")
+    order = get_object_or_404(EquipmentOrder.objects.select_related("item", "user"), id=order_id)
+    if request.user.role != User.Role.ADMIN and request.user.id != order.user_id:
+        return HttpResponseForbidden("You do not have permission to view this invoice.")
+    return render(request, "invoices/invoice_equipment.html", build_equipment_invoice_context(order))

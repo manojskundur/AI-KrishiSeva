@@ -79,11 +79,14 @@
       and submit both your <strong>Payment Screenshot</strong> and <strong>UTR Number</strong> for Admin verification.
     </div>
     <div class="card">
-      <h2 style="margin-top:0;">My Won Bids & Payment Proof Submissions</h2>
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
+        <h2 style="margin:0;">My Won Bids, Invoices &amp; Payment Proof Submissions</h2>
+        <a href="/api/reports/transactions/?report_type=trades&format=csv" class="btn btn-outline btn-sm">Export Purchase Report (CSV)</a>
+      </div>
       <div class="table-wrap">
         <table>
           <thead>
-            <tr><th>Receipt</th><th>Crop Lot</th><th>Farmer</th><th>Amount</th><th>UTR Number</th><th>Screenshot</th><th>Status</th><th>Action</th></tr>
+            <tr><th>Receipt</th><th>Crop Lot</th><th>Farmer</th><th>Amount</th><th>UTR Number</th><th>Screenshot</th><th>Status</th><th>Action &amp; Invoice</th></tr>
           </thead>
           <tbody id="buyerTxBody"></tbody>
         </table>
@@ -109,7 +112,10 @@
         </form>
       </div>
       <div class="card">
-        <h2 style="margin-top:0;">Wallet Ledger & Receipts</h2>
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+          <h2 style="margin:0;">Wallet Ledger &amp; Receipts</h2>
+          <a href="/api/reports/transactions/?report_type=wallet&format=csv" class="btn btn-outline btn-sm">Export Wallet CSV</a>
+        </div>
         <div class="table-wrap">
           <table>
             <thead><tr><th>Type</th><th>Amount</th><th>Ref</th><th>Details</th></tr></thead>
@@ -331,8 +337,9 @@ async function loadTransactions() {
         <td><span class="pill ${cls}">${escapeHtml(t.verification_status.replace("_", " ").toUpperCase())}</span>
             ${t.admin_notes ? `<div style="font-size:0.78rem;color:var(--muted);">${escapeHtml(t.admin_notes)}</div>` : ""}
         </td>
-        <td>
-          ${canSubmit ? `<button class="btn btn-primary btn-sm" onclick='openProofModal(${t.id}, "${escapeHtml(t.crop_name)}", ${t.amount}, "${escapeHtml(t.receipt_number)}")'>Submit UTR & Screenshot</button>` : "Submitted"}
+        <td style="display:flex; gap:6px; flex-wrap:wrap;">
+          ${canSubmit ? `<button class="btn btn-primary btn-sm" onclick='openProofModal(${t.id}, "${escapeHtml(t.crop_name)}", ${t.amount}, "${escapeHtml(t.receipt_number)}")'>Submit UTR &amp; Screenshot</button>` : ""}
+          <a href="${t.invoice_url}" target="_blank" class="btn btn-outline btn-sm">Invoice / PDF</a>
         </td>
       </tr>`;
     })

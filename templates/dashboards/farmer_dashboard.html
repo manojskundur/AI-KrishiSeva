@@ -249,15 +249,21 @@
     </div>
 
     <div class="card">
-      <h2 style="margin-top:0;">Sales Transactions & Buyer Payment Proof Status</h2>
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+        <h2 style="margin:0;">Sales Transactions &amp; Automated Invoices</h2>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <a href="/api/reports/transactions/?report_type=trades&format=csv" class="btn btn-outline btn-sm">Export Sales Report (CSV)</a>
+          <a href="/api/reports/transactions/?report_type=withdrawals&format=csv" class="btn btn-outline btn-sm">Export Withdrawals (CSV)</a>
+        </div>
+      </div>
       <p style="color:var(--muted); font-size:0.9rem;">
-        After you accept a bid, the buyer uploads their Payment Screenshot & UTR Number for Admin verification. Once verified, earnings become withdrawable above.
+        After you accept a bid, the buyer uploads their Payment Screenshot &amp; UTR Number for Admin verification. Open any deal's printable Invoice or download CSV reports anytime.
       </p>
       <div class="table-wrap">
         <table>
           <thead>
             <tr>
-              <th>Receipt</th><th>Crop</th><th>Buyer</th><th>Amount</th><th>Method</th><th>UTR Number</th><th>Screenshot</th><th>Status</th>
+              <th>Receipt</th><th>Crop</th><th>Buyer</th><th>Amount</th><th>Method</th><th>UTR Number</th><th>Screenshot</th><th>Status</th><th>Invoice</th>
             </tr>
           </thead>
           <tbody id="farmerTxBody"></tbody>
@@ -363,10 +369,13 @@
 
     <div class="grid grid-2" style="align-items:start;">
       <div class="card">
-        <h2 style="margin-top:0;">My Equipment Orders &amp; Savings</h2>
-        <div class="table-wrap">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+          <h2 style="margin:0;">My Equipment Orders &amp; Savings</h2>
+          <a href="/api/reports/transactions/?report_type=equipment&format=csv" class="btn btn-outline btn-sm">Export CSV</a>
+        </div>
+        <div class="table-wrap" style="margin-top:10px;">
           <table>
-            <thead><tr><th>Item</th><th>Qty</th><th>Paid</th><th>Saved</th><th>Date</th></tr></thead>
+            <thead><tr><th>Item</th><th>Qty</th><th>Paid</th><th>Saved</th><th>Invoice</th></tr></thead>
             <tbody id="farmerEquipOrdersBody"></tbody>
           </table>
         </div>
@@ -658,7 +667,7 @@ async function loadTransactions() {
   const txs = data.transactions || [];
   const tbody = document.getElementById("farmerTxBody");
   if (!txs.length) {
-    tbody.innerHTML = "<tr><td colspan='8' style='color:var(--muted);'>No accepted deals yet.</td></tr>";
+    tbody.innerHTML = "<tr><td colspan='9' style='color:var(--muted);'>No accepted deals yet.</td></tr>";
     return;
   }
   tbody.innerHTML = txs
@@ -674,6 +683,7 @@ async function loadTransactions() {
         <td>${t.utr_number ? `<code>${escapeHtml(t.utr_number)}</code>` : "<span style='color:var(--muted)'>Pending</span>"}</td>
         <td>${t.payment_screenshot_url ? `<button class="btn btn-outline btn-sm" onclick="openImg('${t.payment_screenshot_url}')">View Proof</button>` : "—"}</td>
         <td><span class="pill ${cls}">${escapeHtml(t.verification_status.replace("_", " ").toUpperCase())}</span></td>
+        <td><a href="${t.invoice_url}" target="_blank" class="btn btn-primary btn-sm">Invoice / PDF</a></td>
       </tr>`;
     })
     .join("");
@@ -720,7 +730,7 @@ async function loadRewardsAndEquipment() {
           <td>${o.quantity}</td>
           <td><strong>${formatINR(o.final_payable)}</strong></td>
           <td style="color:var(--emerald);"><strong>${formatINR(o.total_saved)}</strong></td>
-          <td>${new Date(o.created_at).toLocaleDateString()}</td>
+          <td><a href="/invoices/equipment/${o.id}/" target="_blank" class="btn btn-outline btn-sm">Invoice</a></td>
         </tr>
       `).join("")
     : "<tr><td colspan='5' style='color:var(--muted);'>No equipment orders yet.</td></tr>";

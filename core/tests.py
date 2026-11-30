@@ -333,3 +333,29 @@ class AgriConnectEndToEndTests(TestCase):
             content_type="application/json",
         )
         self.assertEqual(v_earn.json()["ui_action"]["tab"], "tabSales")
+
+        # 11. Automated Invoice & Transaction Report Generation (HTML/PDF + JSON + CSV)
+        inv_tx_farmer = farmer_c.get(f"/invoices/transaction/{tx_id}/")
+        self.assertEqual(inv_tx_farmer.status_code, 200)
+        self.assertIn(b"INV-", inv_tx_farmer.content)
+        self.assertIn(b"UTR20261130001", inv_tx_farmer.content)
+
+        # Unrelated buyer1 cannot view buyer2's deal invoice
+        self.assertEqual(buyer1_c.get(f"/invoices/transaction/{tx_id}/").status_code, 403)
+        self.assertEqual(admin_c.get(f"/invoices/transaction/{tx_id}/").status_code, 200)
+
+        eq_order_id = eq_resp.json()["order"]["id"]
+        inv_eq = farmer_c.get(f"/invoices/equipment/{eq_order_id}/")
+        self.assertEqual(inv_eq.status_code, 200)
+        self.assertIn(b"INV-EQP-", inv_eq.content)
+
+        rep_json = admin_c.get("/api/reports/transactions/?report_type=trades&format=json")
+        self.assertEqual(rep_json.status_code, 200)
+        self.assertEqual(rep_json.json()["summary"]["verified_count"], 1)
+        self.assertEqual(rep_json.json()["summary"]["verified_volume_inr"], 23500.0)
+
+        for rtype in ("trades", "equipment", "withdrawals", "wallet"):
+            csv_resp = admin_c.get(f"/api/reports/transactions/?report_type={rtype}&format=csv")
+            self.assertEqual(csv_resp.status_code, 200)
+            self.assertIn("text/csv", csv_resp["Content-Type"])
+            self.assertIn(f"ai_krishiseva_{rtype}_report.csv", csv_resp["Content-Disposition"])

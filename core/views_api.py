@@ -34,6 +34,7 @@ from .models import (
     WalletTransaction,
 )
 from .realtime import event_bus
+from .reporting import generate_report_data, render_csv_response
 from .security import (
     api_role_required,
     create_access_token,
@@ -940,3 +941,29 @@ def api_farmer_withdraw(request):
     summary = get_farmer_earnings_summary(request.api_user)
     summary["withdrawal"] = serialize_withdrawal(withdrawal)
     return JsonResponse(summary, status=201)
+
+
+# ---------------------------------------------------------------------------
+# 10. Automated Transaction Reports (JSON & CSV)
+# ---------------------------------------------------------------------------
+
+
+@require_GET
+@api_role_required(User.Role.FARMER, User.Role.BUYER, User.Role.ADMIN)
+def api_transaction_reports(request):
+    report_type = (request.GET.get("report_type") or "trades").strip().lower()
+    status_filter = (request.GET.get("status") or "").strip().lower()
+    out_format = (request.GET.get("format") or "json").strip().lower()
+
+    if report_type not in ("trades", "equipment", "withdrawals", "wallet"):
+        return JsonResponse(
+            {"error": "Invalid report_type. Choose trades, equipment, withdrawals, or wallet."},
+            status=400,
+        )
+
+    headers, rows, summary = generate_report_data(request.api_user, report_type, status_filter)
+    if out_format == "csv":
+        filename = f"ai_krishiseva_{report_type}_report.csv"
+        return render_csv_response(filename, headers, rows)
+
+    return JsonResponse({"summary": summary, "headers": headers, "rows": rows})

@@ -93,6 +93,8 @@ def serialize_bid(bid: Bid) -> dict:
 def serialize_transaction(tx: Transaction) -> dict:
     return {
         "id": tx.id,
+        "invoice_number": f"INV-{tx.receipt_number}",
+        "invoice_url": f"/invoices/transaction/{tx.id}/",
         "receipt_number": tx.receipt_number,
         "listing_id": tx.listing_id,
         "crop_name": tx.listing.crop_name,

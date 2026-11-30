@@ -27,11 +27,20 @@
   <!-- TAB 1: Payment Proof & UTR Audit -->
   <div id="tabAudit" class="tab-panel active">
     <div class="card">
-      <h2 style="margin-top:0;">Buyer Payment Screenshot & UTR Verification Queue</h2>
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+        <h2 style="margin:0;">Buyer Payment Screenshot &amp; UTR Verification Queue</h2>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <a href="/api/reports/transactions/?report_type=trades&format=csv" class="btn btn-outline btn-sm">Export All Trades (CSV)</a>
+          <a href="/api/reports/transactions/?report_type=trades&status=verified&format=csv" class="btn btn-outline btn-sm">Export Verified (CSV)</a>
+          <a href="/api/reports/transactions/?report_type=withdrawals&format=csv" class="btn btn-outline btn-sm">Export Withdrawals (CSV)</a>
+          <a href="/api/reports/transactions/?report_type=wallet&format=csv" class="btn btn-outline btn-sm">Export Wallet Ledger (CSV)</a>
+          <a href="/api/reports/transactions/?report_type=equipment&format=csv" class="btn btn-outline btn-sm">Export Equipment (CSV)</a>
+        </div>
+      </div>
       <div class="table-wrap">
         <table>
           <thead>
-            <tr><th>Receipt</th><th>Crop</th><th>Buyer</th><th>Farmer</th><th>Amount</th><th>UTR Number</th><th>Status</th><th>Action</th></tr>
+            <tr><th>Receipt</th><th>Crop</th><th>Buyer</th><th>Farmer</th><th>Amount</th><th>UTR Number</th><th>Status</th><th>Action &amp; Invoice</th></tr>
           </thead>
           <tbody id="adminTxBody"></tbody>
         </table>
@@ -204,8 +213,9 @@ async function loadAdminData() {
         <td><strong>${formatINR(t.amount)}</strong></td>
         <td>${t.utr_number ? `<code>${escapeHtml(t.utr_number)}</code>` : "—"}</td>
         <td><span class="pill ${cls}">${escapeHtml(t.verification_status.replace("_", " ").toUpperCase())}</span></td>
-        <td>
-          ${canAudit ? `<button class="btn btn-indigo btn-sm" onclick='openAudit(${JSON.stringify(t).replace(/'/g, "&#39;")})'>Inspect & Audit</button>` : (t.payment_screenshot_url ? `<a class="btn btn-outline btn-sm" target="_blank" href="${t.payment_screenshot_url}">Screenshot</a>` : "Awaiting Buyer")}
+        <td style="display:flex; gap:6px; flex-wrap:wrap;">
+          ${canAudit ? `<button class="btn btn-indigo btn-sm" onclick='openAudit(${JSON.stringify(t).replace(/'/g, "&#39;")})'>Inspect &amp; Audit</button>` : (t.payment_screenshot_url ? `<a class="btn btn-outline btn-sm" target="_blank" href="${t.payment_screenshot_url}">Screenshot</a>` : "<span style='color:var(--muted)'>Awaiting</span>")}
+          <a href="${t.invoice_url}" target="_blank" class="btn btn-primary btn-sm">Invoice</a>
         </td>
       </tr>`;
     })

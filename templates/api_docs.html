@@ -23,8 +23,10 @@
           <tr><td><code>POST</code></td><td><code>/api/transactions/&lt;id&gt;/verify/</code></td><td>Admin</td><td>Verify or reject payment proof & credit reward points</td></tr>
           <tr><td><code>GET/POST</code></td><td><code>/api/wallet/</code>, <code>/api/wallet/topup/</code></td><td>Buyer</td><td>View balance/ledger and sandbox gateway top-up</td></tr>
           <tr><td><code>GET/POST</code></td><td><code>/api/equipment/</code>, <code>/api/equipment/order/</code></td><td>All / Farmer</td><td>Browse sponsored equipment & redeem loyalty points</td></tr>
-          <tr><td><code>GET</code></td><td><code>/api/market/intelligence/</code></td><td>Public</td><td>Agmarknet mandi comparisons & ML price forecast</td></tr>
+          <tr><td><code>GET</code></td><td><code>/api/market/intelligence/</code></td><td>Public</td><td>Agmarknet mandi comparisons, demand forecast &amp; ML price forecast</td></tr>
           <tr><td><code>POST</code></td><td><code>/api/ai/chat/</code></td><td>All</td><td>Multilingual AI Agent (22-language registry; EN/HI/KN live)</td></tr>
+          <tr><td><code>GET</code></td><td><code>/api/reports/transactions/</code></td><td>Farmer / Buyer / Admin</td><td>Automated JSON &amp; CSV transaction reports (trades, equipment, withdrawals, wallet)</td></tr>
+          <tr><td><code>GET</code></td><td><code>/invoices/transaction/&lt;id&gt;/</code></td><td>Farmer / Buyer / Admin</td><td>Automated printable HTML/PDF trade invoice</td></tr>
         </tbody>
       </table>
     </div>
