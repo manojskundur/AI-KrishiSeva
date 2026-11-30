@@ -26,6 +26,21 @@
       Aadhaar-verified authentication: enter your Mobile Number and 12-digit Aadhaar Card Number to receive an OTP.
     </p>
 
+    <div class="alert-banner alert-info" style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+      <div style="display:flex; align-items:center; gap:8px;">
+        <span style="font-weight:700;">Voice Guide:</span>
+        <select id="authHelpLang" class="form-control" style="width:auto; padding:5px 8px; font-size:0.84rem;">
+          <option value="en">English</option>
+          <option value="hi">हिन्दी (Hindi)</option>
+          <option value="kn">ಕನ್ನಡ (Kannada)</option>
+        </select>
+      </div>
+      <div style="display:flex; gap:6px;">
+        <button type="button" id="authVoiceHelpBtn" class="btn btn-primary btn-sm">Listen Instructions</button>
+        <button type="button" class="btn btn-danger btn-sm" onclick="stopVoicePlayback()">Stop</button>
+      </div>
+    </div>
+
     {% if sandbox_mode and mode == 'login' %}
       <div class="alert-banner alert-info" style="display:flex; justify-content:space-between; align-items:center; gap:10px;">
         <div>
@@ -107,6 +122,20 @@
 <script>
 const role = "{{ role }}";
 const mode = "{{ mode }}";
+
+document.getElementById("authVoiceHelpBtn").addEventListener("click", async () => {
+  const lang = document.getElementById("authHelpLang").value || "en";
+  try {
+    const res = await apiFetch("/api/ai/chat/", {
+      method: "POST",
+      body: { message: "login instructions", language: lang, action: "login_help" },
+    });
+    speakOutLoud(res.reply, res.language?.speech_code);
+    showToast(res.reply, "info");
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+});
 
 const fillBtn = document.getElementById("fillDemoBtn");
 if (fillBtn) {

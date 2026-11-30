@@ -1,45 +1,190 @@
 """
-AgriConnect AI Agent: Explains market prices, recommends target mandis and best bids,
-and guides farmers/buyers step-by-step in multiple Indian languages.
-Supports optional Gemini API integration via GEMINI_API_KEY, with a grounded local
-context-aware fallback so it works reliably offline during hackathon demos.
+AI-KrishiSeva Agent: Voice-first agricultural advisor for farmers with limited
+digital literacy. Understands English, Hindi, and Kannada crop/market commands,
+parses spoken crop listings into structured form fields, reads dashboard summaries
+aloud, and guides users step-by-step across 22 scheduled Indian languages.
 """
 
 import json
 import os
+import re
 import urllib.request
+from decimal import Decimal
 from typing import Any, Dict, Optional
 
-from core.models import CropListing, User
+from django.db.models import Sum
+
+from core.models import CropListing, FarmerWithdrawal, Transaction, User
 
 from .languages import get_language_meta, get_template
 from .ml_predictor import DEFAULT_CROP_BASELINES, predict_crop_price
 
-KNOWN_CROPS = list(DEFAULT_CROP_BASELINES.keys()) + ["Rice", "Paddy", "Cotton", "Sugarcane", "Ragi"]
+CROP_ALIASES: Dict[str, str] = {
+    "tomato": "Tomato",
+    "tamatar": "Tomato",
+    "टमाटर": "Tomato",
+    "ಟೊಮೆಟೊ": "Tomato",
+    "onion": "Onion",
+    "pyaz": "Onion",
+    "pyaaz": "Onion",
+    "प्याज": "Onion",
+    "ಈರುಳ್ಳಿ": "Onion",
+    "potato": "Potato",
+    "aloo": "Potato",
+    "आलू": "Potato",
+    "ಆಲೂಗಡ್ಡೆ": "Potato",
+    "wheat": "Wheat",
+    "gehu": "Wheat",
+    "gehun": "Wheat",
+    "गेहूं": "Wheat",
+    "ಗೋಧಿ": "Wheat",
+    "rice": "Paddy (Rice)",
+    "paddy": "Paddy (Rice)",
+    "dhan": "Paddy (Rice)",
+    "chawal": "Paddy (Rice)",
+    "धान": "Paddy (Rice)",
+    "चावल": "Paddy (Rice)",
+    "ಭತ್ತ": "Paddy (Rice)",
+    "ಅಕ್ಕಿ": "Paddy (Rice)",
+    "maize": "Maize",
+    "corn": "Maize",
+    "makka": "Maize",
+    "मक्का": "Maize",
+    "ಮೆಕ್ಕೆಜೋಳ": "Maize",
+    "turmeric": "Turmeric",
+    "haldi": "Turmeric",
+    "हल्दी": "Turmeric",
+    "ಅರಿಶಿನ": "Turmeric",
+    "soybean": "Soybean",
+    "soya": "Soybean",
+    "groundnut": "Groundnut",
+    "moongfali": "Groundnut",
+    "chilli": "Chilli",
+    "mirchi": "Chilli",
+}
+
+CROP_CATEGORIES: Dict[str, str] = {
+    "Tomato": "Vegetables",
+    "Onion": "Vegetables",
+    "Potato": "Vegetables",
+    "Wheat": "Grains",
+    "Paddy (Rice)": "Grains",
+    "Maize": "Grains",
+    "Turmeric": "Spices",
+    "Chilli": "Spices",
+    "Soybean": "Oilseeds",
+    "Groundnut": "Oilseeds",
+}
 
 
-def _detect_crop(text: str) -> str:
+def _detect_crop(text: str) -> Optional[str]:
     lower = text.lower()
-    for crop in KNOWN_CROPS:
-        key = crop.split()[0].lower()
-        if key in lower:
-            return "Paddy (Rice)" if key in ("rice", "paddy") else crop
-    return "Tomato"
+    for alias, canonical in CROP_ALIASES.items():
+        if alias in lower:
+            return canonical
+    for crop in DEFAULT_CROP_BASELINES.keys():
+        if crop.lower() in lower:
+            return crop
+    return None
 
 
-def _detect_intent(text: str) -> str:
+def parse_voice_listing(text: str) -> Optional[Dict[str, Any]]:
+    """
+    Extracts structured crop listing fields from natural spoken text, e.g.:
+    'Sell 10 quintal tomato for 22000', '10 क्विंटल टमाटर 22000 में बेचो',
+    '10 ಕ್ವಿಂಟಾಲ್ ಟೊಮೆಟೊ 22000 ರೂಪಾಯಿಗೆ ಮಾರಾಟ'.
+    """
+    crop = _detect_crop(text)
+    numbers = [float(n) for n in re.findall(r"\d+(?:\.\d+)?", text)]
+    if not crop or not numbers:
+        return None
+
     lower = text.lower()
+    unit = "Quintal"
+    if any(u in lower for u in ("kg", "kilo", "किलो", "ಕೆಜಿ")):
+        unit = "Kg"
+    elif any(u in lower for u in ("ton", "tonne", "टन", "ಟನ್")):
+        unit = "Ton"
+
+    grade = "A"
+    if re.search(r"\bgrade\s*b\b|ग्रेड\s*b|ಗ್ರೇಡ್\s*b", lower):
+        grade = "B"
+    elif re.search(r"\bgrade\s*c\b|ग्रेड\s*c|ಗ್ರೇಡ್\s*c", lower):
+        grade = "C"
+
+    quantity = numbers[0]
+    if len(numbers) >= 2:
+        min_price = max(numbers[1], 100.0)
+    else:
+        forecast = predict_crop_price(crop, grade)
+        min_price = round(forecast["predicted_modal_price"] * quantity, 0)
+
+    return {
+        "crop_name": crop,
+        "category": CROP_CATEGORIES.get(crop, "Vegetables"),
+        "quantity": quantity,
+        "unit": unit,
+        "quality_grade": grade,
+        "min_price": round(min_price, 0),
+    }
+
+
+def _detect_intent(text: str, action_hint: str = "") -> str:
+    if action_hint:
+        return action_hint
+    lower = text.lower()
+    if any(w in lower for w in ("summary", "status", "dashboard", "my account", "सारांश", "मेरा खाता", "ವಿವರ", "ಸಾರಾಂಶ")):
+        return "dashboard_summary"
+    if any(w in lower for w in ("login", "register", "sign in", "aadhaar", "otp", "लॉगिन", "आधार", "ಲಾಗಿನ್", "ಆಧಾರ್")):
+        return "login_help"
+    if any(w in lower for w in ("withdraw", "earning", "money", "payout", "income", "कमाई", "पैसा", "निकासी", "ಗಳಿಕೆ", "ಹಣ")):
+        return "earnings_check"
+    if any(w in lower for w in ("equipment", "seed", "fertilizer", "tool", "sprayer", "बीज", "खाद", "औज़ार", "ಬೀಜ", "ಗೊಬ್ಬರ")):
+        return "equipment_nav"
+    if parse_voice_listing(text) and any(
+        w in lower for w in ("sell", "list", "post", "add", "bech", "बेच", "सूची", "ಮಾರಾಟ", "ಪಟ್ಟಿ")
+    ):
+        return "voice_list"
     if any(w in lower for w in ("bid", "offer", "accept", "reject", "बोली", "ಬಿಡ್", "स्वीकार", "ಒಪ್ಪಿ")):
         return "bid_advice"
     if any(w in lower for w in ("list", "sell", "post", "upload", "फसल", "सूची", "ಬೆಳೆ", "ಮಾರಾಟ")):
         return "list_guide"
     if any(w in lower for w in ("utr", "screenshot", "pay", "wallet", "payment", "भुगतान", "ಪಾವತಿ", "ಸ್ಕ್ರೀನ್")):
         return "payment_guide"
-    if any(w in lower for w in ("point", "reward", "equipment", "seed", "discount", "पॉइंट", "रिवॉर्ड", "ಪಾಯಿಂಟ್")):
+    if any(w in lower for w in ("point", "reward", "discount", "पॉइंट", "रिवॉर्ड", "ಪಾಯಿಂಟ್")):
         return "rewards_info"
     if any(w in lower for w in ("price", "rate", "mandi", "forecast", "predict", "market", "भाव", "मंडी", "ಬೆಲೆ", "ಮಂಡಿ")):
         return "price_check"
     return "general"
+
+
+def _farmer_earnings_snapshot(user: Optional[User]) -> Dict[str, float]:
+    if not user or user.role != User.Role.FARMER:
+        return {"available": 0.0, "pending": 0.0}
+    verified = (
+        Transaction.objects.filter(
+            farmer=user, verification_status=Transaction.VerificationStatus.VERIFIED
+        ).aggregate(total=Sum("amount"))["total"]
+        or Decimal("0.00")
+    )
+    pending = (
+        Transaction.objects.filter(
+            farmer=user,
+            verification_status__in=[
+                Transaction.VerificationStatus.AWAITING_PROOF,
+                Transaction.VerificationStatus.PROOF_SUBMITTED,
+            ],
+        ).aggregate(total=Sum("amount"))["total"]
+        or Decimal("0.00")
+    )
+    withdrawn = (
+        FarmerWithdrawal.objects.filter(farmer=user)
+        .exclude(status=FarmerWithdrawal.Status.REJECTED)
+        .aggregate(total=Sum("amount"))["total"]
+        or Decimal("0.00")
+    )
+    available = max(Decimal("0.00"), verified - withdrawn)
+    return {"available": float(available), "pending": float(pending)}
 
 
 def _call_gemini_if_configured(prompt: str, context_summary: str, lang_name: str) -> Optional[str]:
@@ -51,9 +196,9 @@ def _call_gemini_if_configured(prompt: str, context_summary: str, lang_name: str
         f"gemini-2.0-flash:generateContent?key={api_key}"
     )
     system_prompt = (
-        f"You are AI-KrishiSeva, a concise agricultural market advisor for Indian farmers and buyers. "
-        f"Reply strictly in {lang_name}. Use only the verified live context below. "
-        f"Keep answers under 80 words and practical.\n\nContext:\n{context_summary}"
+        f"You are AI-KrishiSeva, a friendly voice-first assistant for Indian farmers with limited digital literacy. "
+        f"Reply strictly in {lang_name}. Use simple, clear spoken words. Use only the verified live context below. "
+        f"Keep answers under 70 words.\n\nContext:\n{context_summary}"
     )
     payload = json.dumps(
         {
@@ -79,27 +224,72 @@ def _call_gemini_if_configured(prompt: str, context_summary: str, lang_name: str
     return None
 
 
-def generate_ai_reply(user: Optional[User], message: str, language: str = "en") -> Dict[str, Any]:
+def generate_ai_reply(
+    user: Optional[User],
+    message: str,
+    language: str = "en",
+    action_hint: str = "",
+) -> Dict[str, Any]:
     lang_meta = get_language_meta(language)
     lang_code = lang_meta["code"]
     text = (message or "").strip()
 
-    # Check user's open listings for grounded bid recommendations
     user_listing = None
+    open_count = 0
+    highest_overall = 0.0
     if user and user.role == User.Role.FARMER:
-        user_listing = CropListing.objects.filter(farmer=user, status=CropListing.Status.OPEN).first()
+        open_qs = CropListing.objects.filter(farmer=user, status=CropListing.Status.OPEN)
+        open_count = open_qs.count()
+        user_listing = open_qs.order_by("-current_highest_bid").first()
+        highest_overall = float(user_listing.current_highest_bid) if user_listing else 0.0
     if not user_listing:
         user_listing = CropListing.objects.filter(status=CropListing.Status.OPEN).first()
 
-    crop = _detect_crop(text) if text else (user_listing.crop_name if user_listing else "Tomato")
-    if text and crop == "Tomato" and "tomato" not in text.lower() and "टमाटर" not in text and "ಟೊಮೆಟೊ" not in text and user_listing:
-        crop = user_listing.crop_name
-
+    detected_crop = _detect_crop(text) if text else None
+    crop = detected_crop or (user_listing.crop_name if user_listing else "Tomato")
     forecast = predict_crop_price(crop, quality_grade="A")
-    intent = _detect_intent(text) if text else "greeting"
+    intent = _detect_intent(text, action_hint=action_hint) if (text or action_hint) else "greeting"
+    earnings = _farmer_earnings_snapshot(user)
+    ui_action: Optional[Dict[str, Any]] = None
 
     if intent == "greeting":
         fallback_reply = get_template(lang_code, "greeting")
+    elif intent == "dashboard_summary":
+        name = (user.full_name or user.username) if user else "Farmer"
+        pts = user.reward_points_balance if user else 0
+        fallback_reply = get_template(lang_code, "dashboard_summary").format(
+            name=name,
+            open_count=open_count,
+            highest_bid=int(highest_overall),
+            available=int(earnings["available"]),
+            points=pts,
+        )
+    elif intent == "voice_list":
+        parsed = parse_voice_listing(text)
+        if parsed:
+            ui_action = {"type": "fill_listing", "fields": parsed}
+            fallback_reply = get_template(lang_code, "voice_crop_filled").format(
+                quantity=parsed["quantity"],
+                unit=parsed["unit"],
+                crop=parsed["crop_name"],
+                grade=parsed["quality_grade"],
+                min_price=int(parsed["min_price"]),
+            )
+        else:
+            fallback_reply = get_template(lang_code, "list_guide")
+            ui_action = {"type": "navigate_tab", "tab": "tabListings"}
+    elif intent == "earnings_check":
+        fallback_reply = get_template(lang_code, "earnings_summary").format(
+            available=int(earnings["available"]),
+            pending=int(earnings["pending"]),
+        )
+        ui_action = {"type": "navigate_tab", "tab": "tabSales"}
+    elif intent == "equipment_nav":
+        pts = user.reward_points_balance if user else 0
+        fallback_reply = get_template(lang_code, "equipment_nav").format(points=pts)
+        ui_action = {"type": "navigate_tab", "tab": "tabEquipment"}
+    elif intent == "login_help":
+        fallback_reply = get_template(lang_code, "login_help")
     elif intent == "price_check":
         fallback_reply = get_template(lang_code, "price_template").format(
             crop=forecast["crop_name"],
@@ -110,6 +300,7 @@ def generate_ai_reply(user: Optional[User], message: str, language: str = "en") 
             best_mandi=forecast["best_mandi"],
             best_price=forecast["best_mandi_price"],
         )
+        ui_action = {"type": "navigate_tab", "tab": "tabIntel", "crop": forecast["crop_name"]}
     elif intent == "bid_advice" and user_listing:
         highest = float(user_listing.current_highest_bid)
         min_p = float(user_listing.min_price)
@@ -135,8 +326,10 @@ def generate_ai_reply(user: Optional[User], message: str, language: str = "en") 
             )
     elif intent == "list_guide":
         fallback_reply = get_template(lang_code, "list_guide")
+        ui_action = {"type": "navigate_tab", "tab": "tabListings"}
     elif intent == "payment_guide":
         fallback_reply = get_template(lang_code, "payment_guide")
+        ui_action = {"type": "navigate_tab", "tab": "tabSales"}
     elif intent == "rewards_info":
         pts = user.reward_points_balance if user else 100
         fallback_reply = get_template(lang_code, "rewards_info").format(points=pts)
@@ -159,15 +352,20 @@ def generate_ai_reply(user: Optional[User], message: str, language: str = "en") 
         f"Crop: {forecast['crop_name']}, Avg Mandi Price: INR {forecast['current_avg_modal']}/qtl, "
         f"ML Forecast: INR {forecast['predicted_modal_price']}/qtl ({forecast['trend']}), "
         f"Best Mandi: {forecast['best_mandi']} (INR {forecast['best_mandi_price']}). "
-        f"User Role: {user.role if user else 'guest'}, Reward Points: {user.reward_points_balance if user else 0}."
+        f"Open Listings: {open_count}, Withdrawable Earnings: INR {earnings['available']}, "
+        f"Reward Points: {user.reward_points_balance if user else 0}."
     )
-    llm_reply = _call_gemini_if_configured(text, context_summary, lang_meta["name"]) if text else None
+    # Keep structured voice_list & dashboard_summary deterministic so form-filling & figures stay 100% exact
+    llm_reply = None
+    if text and intent not in ("voice_list", "dashboard_summary", "earnings_check", "login_help"):
+        llm_reply = _call_gemini_if_configured(text, context_summary, lang_meta["name"])
 
     return {
         "reply": llm_reply or fallback_reply,
         "intent": intent,
+        "ui_action": ui_action,
         "language": lang_meta,
-        "engine": "gemini-2.0-flash" if llm_reply else "AI-KrishiSeva Grounded Indic Engine",
+        "engine": "gemini-2.0-flash" if llm_reply else "AI-KrishiSeva Voice-First Indic Engine",
         "market_snapshot": {
             "crop_name": forecast["crop_name"],
             "predicted_modal_price": forecast["predicted_modal_price"],

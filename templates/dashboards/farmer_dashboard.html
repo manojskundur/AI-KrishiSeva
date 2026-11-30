@@ -33,6 +33,44 @@
     </div>
   </div>
 
+  <!-- Persistent Voice-First Bar for Farmers with Limited Digital Literacy -->
+  <div class="card" style="margin-bottom: 18px; border-color: rgba(74, 222, 128, 0.45);">
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+      <div>
+        <span class="pill pill-green">VOICE-FIRST ASSISTANT</span>
+        <strong style="margin-left:8px; font-size:1.05rem;">Speak in your own language — no typing needed</strong>
+        <div style="color:var(--muted); font-size:0.86rem; margin-top:4px;">
+          Say e.g. <em>"Sell 10 quintal tomato for 22000"</em>, <em>"Show market prices"</em>, <em>"Check my earnings"</em>, or tap a button below.
+        </div>
+      </div>
+      <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+        <select id="voiceBarLang" class="form-control" style="width:auto; padding:8px 10px;">
+          {% for lang in languages %}
+            <option value="{{ lang.code }}" {% if lang.code == user.preferred_language %}selected{% endif %}>
+              {{ lang.name }} ({{ lang.native }}) {% if lang.tier == 'full' %}★{% endif %}
+            </option>
+          {% endfor %}
+        </select>
+        <button type="button" id="voiceBarMicBtn" class="btn btn-amber">🎤 Tap &amp; Speak</button>
+        <button type="button" id="voiceBarSummaryBtn" class="btn btn-primary">🔊 Read Summary</button>
+        <button type="button" id="voiceBarStopBtn" class="btn btn-danger" onclick="stopVoicePlayback(); showToast('Speaker stopped.', 'info');">🔇 Stop Speaker</button>
+      </div>
+    </div>
+
+    <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:12px;">
+      <button type="button" class="btn btn-outline btn-sm" onclick="startVoiceListingCapture()">🌾 Sell Crop by Voice</button>
+      <button type="button" class="btn btn-outline btn-sm" onclick="runVoiceBarCommand('What is market price?', 'price_check')">📊 Hear Market Prices</button>
+      <button type="button" class="btn btn-outline btn-sm" onclick="runVoiceBarCommand('Check my earnings', 'earnings_check')">💰 Hear My Earnings</button>
+      <button type="button" class="btn btn-outline btn-sm" onclick="runVoiceBarCommand('Which bid should I accept?', 'bid_advice')">🤝 Hear Bid Advice</button>
+      <button type="button" class="btn btn-outline btn-sm" onclick="runVoiceBarCommand('Open equipment store', 'equipment_nav')">🛠️ Equipment &amp; Seeds</button>
+    </div>
+
+    <div id="voiceBarFeedback" class="alert-banner alert-success" style="display:none; margin-top:12px; margin-bottom:0;">
+      <div id="voiceBarHeard" style="font-size:0.84rem; color:#bbf7d0; margin-bottom:4px;"></div>
+      <div id="voiceBarReply" style="font-weight:600;"></div>
+    </div>
+  </div>
+
   <!-- Tabs -->
   <div class="tab-bar">
     <button class="tab-btn active" data-tab="tabListings">My Crops & Live Bids</button>
@@ -46,11 +84,14 @@
   <div id="tabListings" class="tab-panel active">
     <div class="grid grid-2" style="align-items:start;">
       <div class="card">
-        <div style="display:flex; justify-content:space-between; align-items:center;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
           <h2 style="margin:0; font-size:1.25rem;">List New Crop (Free)</h2>
-          <span class="pill pill-green">+25 Points</span>
+          <div style="display:flex; gap:8px; align-items:center;">
+            <button type="button" id="voiceFillListingBtn" class="btn btn-amber btn-sm" onclick="startVoiceListingCapture()">🎤 Fill by Voice</button>
+            <span class="pill pill-green">+25 Points</span>
+          </div>
         </div>
-        <p style="color:var(--muted); font-size:0.88rem;">Zero listing fee. Buyers bid in real time.</p>
+        <p style="color:var(--muted); font-size:0.88rem;">Zero listing fee. Speak your crop, quantity &amp; price or fill below.</p>
         <form id="createListingForm">
           <div class="grid grid-2">
             <div class="form-group">
@@ -113,9 +154,12 @@
       </div>
 
       <div class="card">
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; gap:8px; flex-wrap:wrap;">
           <h2 style="margin:0; font-size:1.25rem;">Live Bidding Room</h2>
-          <span class="pill pill-green" id="liveBidBadge">Waiting for bids</span>
+          <div style="display:flex; gap:8px; align-items:center;">
+            <button type="button" class="btn btn-outline btn-sm" onclick="runVoiceBarCommand('Which bid should I accept?', 'bid_advice')">🔊 Listen Advice</button>
+            <span class="pill pill-green" id="liveBidBadge">Waiting for bids</span>
+          </div>
         </div>
         <div id="farmerBidsPanel" style="color:var(--muted);">Select any listing below to inspect & accept/reject bids in real time.</div>
       </div>
@@ -138,9 +182,12 @@
 
     <div class="grid grid-2" style="align-items:start; margin-bottom:18px;">
       <div class="card">
-        <div style="display:flex; justify-content:space-between; align-items:center;">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
           <h2 style="margin:0; font-size:1.25rem;">Withdraw Crop Earnings</h2>
-          <span class="pill pill-green">0% Fee Payout</span>
+          <div style="display:flex; gap:8px; align-items:center;">
+            <button type="button" class="btn btn-outline btn-sm" onclick="runVoiceBarCommand('Check my earnings', 'earnings_check')">🔊 Listen</button>
+            <span class="pill pill-green">0% Fee Payout</span>
+          </div>
         </div>
         <p style="color:var(--muted); font-size:0.88rem;">
           Withdraw verified crop sale proceeds directly to your UPI ID or Bank Account. (Loyalty points remain non-cash rewards for equipment discounts.)
@@ -689,6 +736,108 @@ loadTransactions();
 loadEarnings();
 loadRewardsAndEquipment();
 loadMarketIntel();
-initAIAssistantWidget("farmerAi", LANGUAGES);
+
+function switchFarmerTab(tabId) {
+  document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
+  document.querySelectorAll(".tab-panel").forEach((p) => p.classList.remove("active"));
+  const btn = document.querySelector(`.tab-btn[data-tab='${tabId}']`);
+  if (btn) btn.classList.add("active");
+  const panel = document.getElementById(tabId);
+  if (panel) panel.classList.add("active");
+}
+
+function handleVoiceUiAction(data) {
+  const act = data && data.ui_action;
+  if (!act) return;
+  if (act.type === "navigate_tab" && act.tab) {
+    switchFarmerTab(act.tab);
+    if (act.tab === "tabIntel" && act.crop) {
+      const sel = document.getElementById("intelCrop");
+      if (sel) sel.value = act.crop;
+      loadMarketIntel(act.crop, document.getElementById("intelGrade")?.value || "A");
+    }
+  } else if (act.type === "fill_listing" && act.fields) {
+    switchFarmerTab("tabListings");
+    const form = document.getElementById("createListingForm");
+    if (form) {
+      form.querySelector("[name='crop_name']").value = act.fields.crop_name || "";
+      form.querySelector("[name='category']").value = act.fields.category || "Vegetables";
+      form.querySelector("[name='quantity']").value = act.fields.quantity || "";
+      form.querySelector("[name='unit']").value = act.fields.unit || "Quintal";
+      form.querySelector("[name='quality_grade']").value = act.fields.quality_grade || "A";
+      form.querySelector("[name='min_price']").value = act.fields.min_price || "";
+      form.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+  }
+}
+
+const voiceBarLang = document.getElementById("voiceBarLang");
+const farmerAiLang = document.getElementById("farmerAiLang");
+if (voiceBarLang && farmerAiLang) {
+  voiceBarLang.addEventListener("change", () => { farmerAiLang.value = voiceBarLang.value; });
+  farmerAiLang.addEventListener("change", () => { voiceBarLang.value = farmerAiLang.value; });
+}
+
+async function runVoiceBarCommand(spokenText, actionHint = "") {
+  const lang = voiceBarLang ? voiceBarLang.value : "en";
+  try {
+    const data = await apiFetch("/api/ai/chat/", {
+      method: "POST",
+      body: { message: spokenText, language: lang, action: actionHint },
+    });
+    const fb = document.getElementById("voiceBarFeedback");
+    fb.style.display = "block";
+    document.getElementById("voiceBarHeard").textContent = spokenText ? `Heard: "${spokenText}"` : "";
+    document.getElementById("voiceBarReply").textContent = data.reply;
+    speakOutLoud(data.reply, data.language?.speech_code);
+    handleVoiceUiAction(data);
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+document.getElementById("voiceBarMicBtn").addEventListener("click", () => {
+  const btn = document.getElementById("voiceBarMicBtn");
+  startVoiceCapture({
+    langCode: voiceBarLang.value,
+    languages: LANGUAGES,
+    onStart: () => { btn.textContent = "🔴 Listening..."; },
+    onResult: (transcript) => { runVoiceBarCommand(transcript); },
+    onEnd: () => { btn.textContent = "🎤 Tap & Speak"; },
+  });
+});
+
+document.getElementById("voiceBarSummaryBtn").addEventListener("click", () => {
+  runVoiceBarCommand("", "dashboard_summary");
+});
+
+function startVoiceListingCapture() {
+  const fillBtn = document.getElementById("voiceFillListingBtn");
+  const lang = voiceBarLang.value;
+  const promptHints = {
+    en: "Please speak your crop, quantity and price, for example: Sell 10 quintal tomato for 22000",
+    hi: "कृपया अपनी फसल, मात्रा और कीमत बोलें, जैसे: 10 क्विंटल टमाटर 22000 में बेचो",
+    kn: "ದಯವಿಟ್ಟು ನಿಮ್ಮ ಬೆಳೆ, ಪ್ರಮಾಣ ಮತ್ತು ಬೆಲೆ ಹೇಳಿ, ಉದಾಹರಣೆಗೆ: 10 ಕ್ವಿಂಟಾಲ್ ಟೊಮೆಟೊ 22000 ರೂಪಾಯಿಗೆ ಮಾರಾಟ",
+  };
+  const selected = LANGUAGES.find((l) => l.code === lang);
+  showToast(promptHints[lang] || promptHints.en, "info");
+  startVoiceCapture({
+    langCode: lang,
+    languages: LANGUAGES,
+    onStart: () => {
+      if (fillBtn) fillBtn.textContent = "🔴 Listening...";
+      document.getElementById("voiceBarMicBtn").textContent = "🔴 Listening...";
+    },
+    onResult: (transcript) => {
+      runVoiceBarCommand(transcript, "voice_list");
+    },
+    onEnd: () => {
+      if (fillBtn) fillBtn.textContent = "🎤 Fill by Voice";
+      document.getElementById("voiceBarMicBtn").textContent = "🎤 Tap & Speak";
+    },
+  });
+}
+
+initAIAssistantWidget("farmerAi", LANGUAGES, handleVoiceUiAction);
 </script>
 {% endblock %}

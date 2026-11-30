@@ -44,6 +44,11 @@ LOCALIZED_RESPONSES: Dict[str, Dict[str, str]] = {
         "list_guide": "To list a crop for free: 1) Open 'List New Crop', 2) Enter crop name, quantity, quality grade & minimum reserve price, 3) Upload a clear photo & submit. You earn +25 loyalty points instantly!",
         "payment_guide": "After you accept a bid, the winning buyer uploads their payment screenshot and UTR number. Once Admin verifies the UTR, the deal completes and you earn +150 loyalty points!",
         "rewards_info": "You currently have {points} loyalty points. Remember: points are non-cash, non-loan rewards redeemable for extra discounts on seeds, fertilizers, and tools in the Equipment Marketplace.",
+        "dashboard_summary": "Namaste {name}! You have {open_count} active crop listings, highest live bid is {highest_bid} rupees, withdrawable earnings are {available} rupees, and you have {points} loyalty points.",
+        "earnings_summary": "Your verified crop earnings available to withdraw are {available} rupees, with {pending} rupees pending admin verification. Opening your Earnings and Withdraw panel.",
+        "voice_crop_filled": "Filled your crop form: {quantity} {unit} of {crop} (Grade {grade}) with minimum price {min_price} rupees. Please check the photo if needed and tap Publish Crop.",
+        "equipment_nav": "Opening the Equipment Marketplace. You can use your {points} loyalty points for extra discounts on seeds, fertilizers, and tools.",
+        "login_help": "To sign in or register free as a farmer: Step 1, enter your 10-digit mobile number. Step 2, enter your 12-digit Aadhaar card number. Step 3, tap Request OTP and enter the 6-digit code.",
     },
     "hi": {
         "greeting": "नमस्ते! मैं AI-KrishiSeva हूँ। मुझसे मंडी के ताज़ा भाव, कौन-सी बोली स्वीकार करें, फसल कैसे सूचीबद्ध करें, या भुगतान और रिवॉर्ड पॉइंट्स के बारे में पूछें।",
@@ -54,6 +59,11 @@ LOCALIZED_RESPONSES: Dict[str, Dict[str, str]] = {
         "list_guide": "मुफ़्त में फसल सूचीबद्ध करने के लिए: 1) 'List New Crop' खोलें, 2) फसल का नाम, मात्रा, गुणवत्ता ग्रेड और न्यूनतम मूल्य भरें, 3) फ़ोटो अपलोड कर सबमिट करें। तुरंत +25 रिवॉर्ड पॉइंट्स मिलेंगे!",
         "payment_guide": "बोली स्वीकार करने के बाद खरीदार भुगतान का स्क्रीनशॉट और UTR नंबर अपलोड करता है। एडमिन द्वारा UTR सत्यापित होते ही बिक्री पूरी होगी और आपको +150 रिवॉर्ड पॉइंट्स मिलेंगे!",
         "rewards_info": "आपके पास अभी {points} लॉयल्टी पॉइंट्स हैं। ध्यान दें: ये नकद या ऋण नहीं हैं; आप इन्हें उपकरण बाज़ार में बीज, खाद और औज़ारों पर छूट के लिए उपयोग कर सकते हैं।",
+        "dashboard_summary": "नमस्ते {name}! आपकी {open_count} फसलें नीलामी के लिए खुली हैं, सबसे ऊँची बोली {highest_bid} रुपये है, निकालने योग्य कमाई {available} रुपये है, और आपके पास {points} लॉयल्टी पॉइंट्स हैं।",
+        "earnings_summary": "आपकी सत्यापित कमाई {available} रुपये निकालने के लिए तैयार है, और {pending} रुपये एडमिन सत्यापन के लिए बाकी हैं। कमाई और निकासी पैनल खोला जा रहा है।",
+        "voice_crop_filled": "आपकी फसल की जानकारी भर दी गई है: {quantity} {unit} {crop} (ग्रेड {grade}), न्यूनतम मूल्य {min_price} रुपये। कृपया 'Publish Crop' बटन दबाएं।",
+        "equipment_nav": "उपकरण बाज़ार खोला जा रहा है। आप बीज, खाद और औज़ारों पर छूट के लिए अपने {points} लॉयल्टी पॉइंट्स का उपयोग कर सकते हैं।",
+        "login_help": "किसान लॉगिन या मुफ़्त पंजीकरण के लिए: पहले अपना 10 अंकों का मोबाइल नंबर डालें, फिर 12 अंकों का आधार नंबर डालें, और 'Request OTP' दबाकर 6 अंकों का OTP भरें।",
     },
     "kn": {
         "greeting": "ನಮಸ್ಕಾರ! ನಾನು AI-KrishiSeva. ಮಾರುಕಟ್ಟೆ ಬೆಲೆಗಳು, ಯಾವ ಬಿಡ್ ಒಪ್ಪಿಕೊಳ್ಳಬೇಕು, ಬೆಳೆ ಪಟ್ಟಿ ಮಾಡುವುದು ಹೇಗೆ, ಅಥವಾ ಪಾವತಿ ಮತ್ತು ರಿವಾರ್ಡ್ ಪಾಯಿಂಟ್‌ಗಳ ಬಗ್ಗೆ ಕೇಳಿ.",
@@ -64,6 +74,11 @@ LOCALIZED_RESPONSES: Dict[str, Dict[str, str]] = {
         "list_guide": "ಉಚಿತವಾಗಿ ಬೆಳೆ ಪಟ್ಟಿ ಮಾಡಲು: 1) 'List New Crop' ತೆರೆಯಿರಿ, 2) ಬೆಳೆ ಹೆಸರು, ಪ್ರಮಾಣ, ಗುಣಮಟ್ಟ ಮತ್ತು ಕನಿಷ್ಠ ಬೆಲೆ ನಮೂದಿಸಿ, 3) ಫೋಟೋ ಅಪ್‌ಲೋಡ್ ಮಾಡಿ. ತಕ್ಷಣ +25 ರಿವಾರ್ಡ್ ಪಾಯಿಂಟ್‌ಗಳು ಸಿಗುತ್ತವೆ!",
         "payment_guide": "ನೀವು ಬಿಡ್ ಒಪ್ಪಿಕೊಂಡ ನಂತರ ಖರೀದಿದಾರರು ಪಾವತಿ ಸ್ಕ್ರೀನ್‌ಶಾಟ್ ಮತ್ತು UTR ಸಂಖ್ಯೆಯನ್ನು ಅಪ್‌ಲೋಡ್ ಮಾಡುತ್ತಾರೆ. ಅಡ್ಮಿನ್ ಪರಿಶೀಲಿಸಿದ ನಂತರ ನಿಮಗೆ +150 ರಿವಾರ್ಡ್ ಪಾಯಿಂಟ್‌ಗಳು ಸಿಗುತ್ತವೆ!",
         "rewards_info": "ನಿಮ್ಮಲ್ಲಿ ಪ್ರಸ್ತುತ {points} ಲಾಯಲ್ಟಿ ಪಾಯಿಂಟ್‌ಗಳಿವೆ. ಇವು ಸಾಲ ಅಥವಾ ನಗದು ಅಲ್ಲ; ಬೀಜ, ಗೊಬ್ಬರ ಮತ್ತು ಕೃಷಿ ಉಪಕರಣಗಳ ಮೇಲೆ ರಿಯಾಯಿತಿ ಪಡೆಯಲು ಬಳಸಬಹುದು.",
+        "dashboard_summary": "ನಮಸ್ಕಾರ {name}! ನಿಮ್ಮ {open_count} ಬೆಳೆ ಪಟ್ಟಿಗಳು ಸಕ್ರಿಯವಾಗಿವೆ, ಗರಿಷ್ಠ ಬಿಡ್ {highest_bid} ರೂಪಾಯಿ, ಹಿಂಪಡೆಯಬಹುದಾದ ಗಳಿಕೆ {available} ರೂಪಾಯಿ, ಮತ್ತು {points} ಲಾಯಲ್ಟಿ ಪಾಯಿಂಟ್‌ಗಳಿವೆ.",
+        "earnings_summary": "ನೀವು ಹಿಂಪಡೆಯಲು {available} ರೂಪಾಯಿ ಲಭ್ಯವಿದೆ, ಮತ್ತು {pending} ರೂಪಾಯಿ ಅಡ್ಮಿನ್ ಪರಿಶೀಲನೆಯಲ್ಲಿದೆ. ಗಳಿಕೆ ಮತ್ತು ಹಣ ಹಿಂಪಡೆಯುವ ವಿಭಾಗವನ್ನು ತೆರೆಯಲಾಗುತ್ತಿದೆ.",
+        "voice_crop_filled": "ನಿಮ್ಮ ಬೆಳೆ ವಿವರಗಳನ್ನು ತುಂಬಲಾಗಿದೆ: {quantity} {unit} {crop} (ಗ್ರೇಡ್ {grade}), ಕನಿಷ್ಠ ಬೆಲೆ {min_price} ರೂಪಾಯಿ. ದಯವಿಟ್ಟು 'Publish Crop' ಬಟನ್ ಒತ್ತಿ.",
+        "equipment_nav": "ಕೃಷಿ ಉಪಕರಣ ಮಾರುಕಟ್ಟೆ ತೆರೆಯಲಾಗುತ್ತಿದೆ. ಬೀಜ ಮತ್ತು ಗೊಬ್ಬರಗಳ ಮೇಲೆ ರಿಯಾಯಿತಿ ಪಡೆಯಲು ನಿಮ್ಮ {points} ಪಾಯಿಂಟ್‌ಗಳನ್ನು ಬಳಸಬಹುದು.",
+        "login_help": "ರೈತ ಲಾಗಿನ್ ಅಥವಾ ಉಚಿತ ನೋಂದಣಿಗಾಗಿ: 1) ನಿಮ್ಮ 10 ಅಂಕಿಯ ಮೊಬೈಲ್ ಸಂಖ್ಯೆ ನಮೂದಿಸಿ, 2) 12 ಅಂಕಿಯ ಆಧಾರ್ ಸಂಖ್ಯೆ ನಮೂದಿಸಿ, 3) 'Request OTP' ಒತ್ತಿ 6 ಅಂಕಿಯ OTP ಹಾಕಿ.",
     },
 }
 

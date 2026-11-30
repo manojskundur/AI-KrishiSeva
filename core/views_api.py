@@ -793,7 +793,8 @@ def api_ai_chat(request):
     user = get_request_user(request)
     message = data.get("message", "")
     language = data.get("language") or (user.preferred_language if user else "en")
-    result = generate_ai_reply(user, message, language)
+    action_hint = (data.get("action") or "").strip()
+    result = generate_ai_reply(user, message, language, action_hint=action_hint)
     return JsonResponse(result)
 
 

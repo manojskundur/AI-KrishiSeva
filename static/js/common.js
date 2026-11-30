@@ -172,8 +172,47 @@ function stopVoicePlayback() {
   }
 }
 
+function speakOutLoud(text, speechCode = "en-IN") {
+  if (!text || !("speechSynthesis" in window)) return;
+  try {
+    window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(text);
+    utter.lang = speechCode || "en-IN";
+    window.speechSynthesis.speak(utter);
+  } catch (err) {
+    console.warn("TTS unavailable", err);
+  }
+}
+
+function startVoiceCapture({ langCode = "en", languages = [], onStart, onResult, onError, onEnd }) {
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SpeechRecognition) {
+    showToast("Speech recognition is not supported in this browser; please type or use quick voice buttons.", "error");
+    if (onError) onError(new Error("SpeechRecognition unsupported"));
+    return null;
+  }
+  const selected = (languages || []).find((l) => l.code === langCode);
+  const rec = new SpeechRecognition();
+  rec.lang = selected ? selected.speech_code : "en-IN";
+  rec.interimResults = false;
+  if (onStart) onStart();
+  rec.onresult = (event) => {
+    const transcript = event.results[0][0].transcript;
+    if (onResult) onResult(transcript);
+  };
+  rec.onerror = (err) => {
+    showToast("Could not capture voice input. Try typing or check mic permissions.", "error");
+    if (onError) onError(err);
+  };
+  rec.onend = () => {
+    if (onEnd) onEnd();
+  };
+  rec.start();
+  return rec;
+}
+
 /* Multilingual AI + Voice Assistant Widget */
-function initAIAssistantWidget(prefix, languages) {
+function initAIAssistantWidget(prefix, languages, onAction = null) {
   const langSelect = document.getElementById(`${prefix}Lang`);
   const chatLog = document.getElementById(`${prefix}ChatLog`);
   const input = document.getElementById(`${prefix}Input`);
@@ -192,15 +231,8 @@ function initAIAssistantWidget(prefix, languages) {
   }
 
   function speakText(text, speechCode) {
-    if (!speakToggle || !speakToggle.checked || !("speechSynthesis" in window)) return;
-    try {
-      window.speechSynthesis.cancel();
-      const utter = new SpeechSynthesisUtterance(text);
-      utter.lang = speechCode || "en-IN";
-      window.speechSynthesis.speak(utter);
-    } catch (err) {
-      console.warn("TTS unavailable", err);
-    }
+    if (!speakToggle || !speakToggle.checked) return;
+    speakOutLoud(text, speechCode);
   }
 
   if (stopSpeakBtn) {
@@ -218,17 +250,20 @@ function initAIAssistantWidget(prefix, languages) {
     });
   }
 
-  async function askAI(msgText, silent = false) {
+  async function askAI(msgText, silent = false, actionHint = "") {
     const lang = langSelect.value || "en";
     if (msgText) appendMsg(msgText, "user");
     try {
       const data = await apiFetch("/api/ai/chat/", {
         method: "POST",
-        body: { message: msgText, language: lang },
+        body: { message: msgText, language: lang, action: actionHint },
       });
       appendMsg(data.reply, "bot");
       if (!silent) {
         speakText(data.reply, data.language?.speech_code);
+      }
+      if (onAction && data.ui_action) {
+        onAction(data);
       }
     } catch (err) {
       showToast(err.message, "error");
@@ -261,29 +296,20 @@ function initAIAssistantWidget(prefix, languages) {
       micBtn.title = "Browser speech input unsupported; type your query.";
     }
     micBtn.addEventListener("click", () => {
-      if (!SpeechRecognition) {
-        showToast("Speech recognition is not supported in this browser; please type your question.", "error");
-        return;
-      }
-      const selected = (languages || []).find((l) => l.code === langSelect.value);
-      const rec = new SpeechRecognition();
-      rec.lang = selected ? selected.speech_code : "en-IN";
-      rec.interimResults = false;
-      micBtn.textContent = "Listening...";
-      rec.onresult = (event) => {
-        const transcript = event.results[0][0].transcript;
-        input.value = transcript;
-        micBtn.textContent = "Voice Mic";
-        askAI(transcript);
-      };
-      rec.onerror = () => {
-        micBtn.textContent = "Voice Mic";
-        showToast("Could not capture voice input. Try typing or check mic permissions.", "error");
-      };
-      rec.onend = () => {
-        micBtn.textContent = "Voice Mic";
-      };
-      rec.start();
+      startVoiceCapture({
+        langCode: langSelect.value,
+        languages,
+        onStart: () => {
+          micBtn.textContent = "Listening...";
+        },
+        onResult: (transcript) => {
+          input.value = transcript;
+          askAI(transcript);
+        },
+        onEnd: () => {
+          micBtn.textContent = "Voice Mic";
+        },
+      });
     });
   }
 

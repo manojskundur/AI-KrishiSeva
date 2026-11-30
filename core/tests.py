@@ -263,3 +263,45 @@ class AgriConnectEndToEndTests(TestCase):
             )
             self.assertEqual(chat.status_code, 200)
             self.assertTrue(len(chat.json()["reply"]) > 10)
+
+            summary = farmer_c.post(
+                "/api/ai/chat/",
+                data={"message": "", "language": lang, "action": "dashboard_summary"},
+                content_type="application/json",
+            )
+            self.assertEqual(summary.status_code, 200)
+            self.assertEqual(summary.json()["intent"], "dashboard_summary")
+            self.assertIn("10000", summary.json()["reply"])
+
+        # 10. Voice-first crop form auto-fill (EN/HI/KN) & voice tab navigation
+        v_en = farmer_c.post(
+            "/api/ai/chat/",
+            data={"message": "Sell 10 quintal tomato for 22000", "language": "en"},
+            content_type="application/json",
+        )
+        self.assertEqual(v_en.status_code, 200)
+        self.assertEqual(v_en.json()["ui_action"]["type"], "fill_listing")
+        self.assertEqual(v_en.json()["ui_action"]["fields"]["crop_name"], "Tomato")
+        self.assertEqual(v_en.json()["ui_action"]["fields"]["quantity"], 10.0)
+        self.assertEqual(v_en.json()["ui_action"]["fields"]["min_price"], 22000.0)
+
+        v_hi = farmer_c.post(
+            "/api/ai/chat/",
+            data={"message": "10 क्विंटल प्याज 28000 में बेचो", "language": "hi"},
+            content_type="application/json",
+        )
+        self.assertEqual(v_hi.json()["ui_action"]["fields"]["crop_name"], "Onion")
+
+        v_kn = farmer_c.post(
+            "/api/ai/chat/",
+            data={"message": "5 ಕ್ವಿಂಟಾಲ್ ಟೊಮೆಟೊ 12000 ರೂಪಾಯಿಗೆ ಮಾರಾಟ", "language": "kn"},
+            content_type="application/json",
+        )
+        self.assertEqual(v_kn.json()["ui_action"]["fields"]["crop_name"], "Tomato")
+
+        v_earn = farmer_c.post(
+            "/api/ai/chat/",
+            data={"message": "Check my earnings", "language": "en"},
+            content_type="application/json",
+        )
+        self.assertEqual(v_earn.json()["ui_action"]["tab"], "tabSales")
