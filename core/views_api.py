@@ -1,0 +1,897 @@
+"""
+REST API & Real-Time SSE endpoints for AgriConnect AI.
+Supports both Django Session cookies (dashboards) and HS256 Bearer JWT (API clients).
+"""
+
+import json
+import random
+from datetime import timedelta
+from decimal import Decimal, InvalidOperation
+
+from django.conf import settings
+from django.contrib.auth import authenticate, login, logout
+from django.db.models import Count, Q, Sum
+from django.http import JsonResponse, StreamingHttpResponse
+from django.utils import timezone
+from django.views.decorators.csrf import csrf_exempt
+from django.views.decorators.http import require_GET, require_http_methods
+
+from ai_ml.ai_agent import generate_ai_reply
+from ai_ml.languages import SCHEDULED_LANGUAGES
+from ai_ml.ml_predictor import DEFAULT_CROP_BASELINES, predict_crop_price
+
+from .models import (
+    Bid,
+    CropListing,
+    EquipmentItem,
+    EquipmentOrder,
+    MarketPriceRecord,
+    OTPChallenge,
+    RewardPointLedger,
+    Transaction,
+    User,
+    Wallet,
+    WalletTransaction,
+)
+from .realtime import event_bus
+from .security import (
+    api_role_required,
+    create_access_token,
+    get_request_user,
+    hash_aadhaar,
+    hash_otp,
+    validate_aadhaar,
+    validate_mobile,
+)
+from .services import (
+    accept_bid,
+    admin_verify_payment_proof,
+    award_points,
+    get_farmer_earnings_summary,
+    get_or_create_wallet,
+    place_live_bid,
+    purchase_equipment,
+    reject_bid,
+    request_farmer_withdrawal,
+    serialize_bid,
+    serialize_listing,
+    serialize_transaction,
+    serialize_withdrawal,
+    submit_payment_proof,
+    wallet_refund,
+    wallet_topup,
+)
+
+
+def _json_body(request) -> dict:
+    if not request.body:
+        return {}
+    try:
+        return json.loads(request.body.decode("utf-8"))
+    except Exception:
+        return {}
+
+
+def _serialize_user(user: User) -> dict:
+    wallet_balance = 0.0
+    if user.role == User.Role.BUYER:
+        wallet = Wallet.objects.filter(buyer=user).first()
+        wallet_balance = float(wallet.balance) if wallet else 0.0
+    return {
+        "id": user.id,
+        "username": user.username,
+        "role": user.role,
+        "full_name": user.full_name or user.username,
+        "mobile": user.mobile or "",
+        "masked_aadhaar": user.masked_aadhaar,
+        "aadhaar_verified": user.aadhaar_verified,
+        "preferred_language": user.preferred_language,
+        "location": user.location,
+        "business_name": user.business_name,
+        "reward_points": user.reward_points_balance,
+        "wallet_balance": wallet_balance,
+        "is_suspended": user.is_suspended,
+        "created_at": user.created_at.isoformat(),
+    }
+
+
+# ---------------------------------------------------------------------------
+# 1. Authentication & Aadhaar + Mobile OTP Endpoints
+# ---------------------------------------------------------------------------
+
+
+@csrf_exempt
+@require_http_methods(["POST"])
+def api_request_otp(request):
+    """
+    Step 1 of Farmer/Buyer Login & Registration.
+    Requires mobile number, 12-digit Aadhaar card number, and role ('farmer' or 'buyer').
+    """
+    data = _json_body(request)
+    role = (data.get("role") or "").strip().lower()
+    mode = (data.get("mode") or "login").strip().lower()
+
+    if role not in (User.Role.FARMER, User.Role.BUYER):
+        return JsonResponse({"error": "OTP login is only for Farmer and Buyer accounts."}, status=400)
+
+    ok_mob, mobile, err_mob = validate_mobile(data.get("mobile", ""))
+    if not ok_mob:
+        return JsonResponse({"error": err_mob}, status=400)
+
+    ok_aadhaar, cleaned_aadhaar, verhoeff_ok, err_aadhaar = validate_aadhaar(data.get("aadhaar_number", ""))
+    if not ok_aadhaar:
+        return JsonResponse({"error": err_aadhaar}, status=400)
+
+    aadhaar_digest = hash_aadhaar(cleaned_aadhaar)
+    existing = User.objects.filter(mobile=mobile).first()
+
+    if mode == "login":
+        if not existing:
+            return JsonResponse(
+                {"error": "No account found with this mobile number. Please register first (100% free for farmers)."},
+                status=404,
+            )
+        if existing.role != role:
+            return JsonResponse(
+                {"error": f"This mobile number is registered as a {existing.role}. Use the {existing.role} login page."},
+                status=403,
+            )
+        if existing.aadhaar_hash != aadhaar_digest:
+            return JsonResponse(
+                {"error": "Aadhaar number does not match the registered account for this mobile number."},
+                status=401,
+            )
+        if existing.is_suspended:
+            return JsonResponse({"error": "Your account has been suspended by Admin."}, status=403)
+    elif mode == "register":
+        if existing:
+            return JsonResponse(
+                {"error": "An account with this mobile number already exists. Please use Login."},
+                status=409,
+            )
+        if User.objects.filter(aadhaar_hash=aadhaar_digest, role=role).exists():
+            return JsonResponse(
+                {"error": f"This Aadhaar card is already registered for a {role} account."},
+                status=409,
+            )
+    else:
+        return JsonResponse({"error": "Invalid auth mode. Use 'login' or 'register'."}, status=400)
+
+    otp_code = f"{random.randint(100000, 999999)}"
+    challenge = OTPChallenge.objects.create(
+        mobile=mobile,
+        aadhaar_hash=aadhaar_digest,
+        role=role,
+        otp_hash=hash_otp(mobile, otp_code),
+        sandbox_otp_preview=otp_code if settings.SANDBOX_MODE else "",
+        expires_at=timezone.now() + timedelta(minutes=10),
+    )
+
+    resp = {
+        "challenge_id": challenge.id,
+        "mobile": mobile,
+        "masked_aadhaar": f"XXXX-XXXX-{cleaned_aadhaar[-4:]}",
+        "verhoeff_checksum_valid": verhoeff_ok,
+        "message": "OTP generated successfully.",
+    }
+    if settings.SANDBOX_MODE:
+        resp["sandbox_otp"] = otp_code
+    return JsonResponse(resp)
+
+
+@csrf_exempt
+@require_http_methods(["POST"])
+def api_verify_otp(request):
+    """
+    Step 2 of Farmer/Buyer Login & Registration.
+    Verifies OTP, creates user if registering (free for farmers + 100 bonus points),
+    starts session, and returns JWT access token.
+    """
+    data = _json_body(request)
+    role = (data.get("role") or "").strip().lower()
+    mode = (data.get("mode") or "login").strip().lower()
+    otp = str(data.get("otp") or "").strip()
+
+    if role not in (User.Role.FARMER, User.Role.BUYER):
+        return JsonResponse({"error": "Invalid role."}, status=400)
+
+    ok_mob, mobile, err_mob = validate_mobile(data.get("mobile", ""))
+    if not ok_mob:
+        return JsonResponse({"error": err_mob}, status=400)
+
+    ok_aadhaar, cleaned_aadhaar, _, err_aadhaar = validate_aadhaar(data.get("aadhaar_number", ""))
+    if not ok_aadhaar:
+        return JsonResponse({"error": err_aadhaar}, status=400)
+
+    aadhaar_digest = hash_aadhaar(cleaned_aadhaar)
+    challenge = (
+        OTPChallenge.objects.filter(
+            mobile=mobile,
+            aadhaar_hash=aadhaar_digest,
+            role=role,
+            is_used=False,
+            expires_at__gte=timezone.now(),
+        )
+        .order_by("-created_at")
+        .first()
+    )
+    if not challenge:
+        return JsonResponse({"error": "No active OTP challenge found. Request a new OTP."}, status=400)
+
+    if challenge.attempts >= 5:
+        return JsonResponse({"error": "Too many failed OTP attempts. Request a new OTP."}, status=429)
+
+    if hash_otp(mobile, otp) != challenge.otp_hash:
+        challenge.attempts += 1
+        challenge.save(update_fields=["attempts"])
+        return JsonResponse({"error": "Invalid OTP code."}, status=401)
+
+    challenge.is_used = True
+    challenge.save(update_fields=["is_used"])
+
+    user = User.objects.filter(mobile=mobile, role=role).first()
+    created = False
+    if mode == "register":
+        if user:
+            return JsonResponse({"error": "Account already exists."}, status=409)
+        full_name = (data.get("full_name") or "").strip()
+        if not full_name:
+            return JsonResponse({"error": "Full name is required for registration."}, status=400)
+        username = f"{role}_{mobile}"
+        user = User.objects.create(
+            username=username,
+            role=role,
+            full_name=full_name,
+            mobile=mobile,
+            aadhaar_hash=aadhaar_digest,
+            aadhaar_last4=cleaned_aadhaar[-4:],
+            aadhaar_verified=True,
+            preferred_language=(data.get("preferred_language") or "en")[:10],
+            location=(data.get("location") or "")[:120],
+            business_name=(data.get("business_name") or "")[:150],
+        )
+        user.set_unusable_password()
+        user.save()
+        created = True
+        if role == User.Role.FARMER:
+            award_points(user, 100, "Free Farmer Registration Welcome Bonus", f"REG-{user.id}")
+        else:
+            get_or_create_wallet(user)
+            award_points(user, 50, "Buyer Aadhaar KYC Verification Bonus", f"REG-{user.id}")
+    else:
+        if not user or user.aadhaar_hash != aadhaar_digest:
+            return JsonResponse({"error": "Account or Aadhaar mismatch."}, status=401)
+        if user.is_suspended:
+            return JsonResponse({"error": "Account suspended by Admin."}, status=403)
+
+    login(request, user)
+    token = create_access_token(user)
+    return JsonResponse(
+        {
+            "created": created,
+            "access_token": token,
+            "user": _serialize_user(user),
+            "redirect_url": f"/{role}/dashboard/",
+        },
+        status=201 if created else 200,
+    )
+
+
+@csrf_exempt
+@require_http_methods(["POST"])
+def api_admin_login(request):
+    """Dedicated Admin login using username/email and password."""
+    data = _json_body(request)
+    username = (data.get("username") or "").strip()
+    password = data.get("password") or ""
+    user = authenticate(request, username=username, password=password)
+    if not user or user.role != User.Role.ADMIN:
+        return JsonResponse({"error": "Invalid Admin credentials."}, status=401)
+    if user.is_suspended:
+        return JsonResponse({"error": "Admin account is suspended."}, status=403)
+    login(request, user)
+    return JsonResponse(
+        {
+            "access_token": create_access_token(user),
+            "user": _serialize_user(user),
+            "redirect_url": "/admin/dashboard/",
+        }
+    )
+
+
+@csrf_exempt
+@require_http_methods(["POST"])
+def api_logout(request):
+    logout(request)
+    return JsonResponse({"ok": True})
+
+
+@require_GET
+def api_me(request):
+    user = get_request_user(request)
+    if not user:
+        return JsonResponse({"authenticated": False}, status=401)
+    return JsonResponse({"authenticated": True, "user": _serialize_user(user)})
+
+
+# ---------------------------------------------------------------------------
+# 2. Marketplace & Crop Listings
+# ---------------------------------------------------------------------------
+
+
+@csrf_exempt
+@require_http_methods(["GET", "POST"])
+def api_listings(request):
+    if request.method == "GET":
+        qs = CropListing.objects.select_related("farmer").prefetch_related("bids__buyer")
+        q = (request.GET.get("q") or "").strip()
+        category = (request.GET.get("category") or "").strip()
+        grade = (request.GET.get("grade") or "").strip()
+        location = (request.GET.get("location") or "").strip()
+        status_filter = (request.GET.get("status") or "").strip()
+        mine = request.GET.get("mine") == "1"
+
+        if q:
+            qs = qs.filter(
+                Q(crop_name__icontains=q) | Q(location__icontains=q) | Q(description__icontains=q)
+            )
+        if category:
+            qs = qs.filter(category__iexact=category)
+        if grade:
+            qs = qs.filter(quality_grade__iexact=grade)
+        if location:
+            qs = qs.filter(location__icontains=location)
+        if status_filter:
+            qs = qs.filter(status=status_filter)
+        if mine:
+            user = get_request_user(request)
+            if not user:
+                return JsonResponse({"error": "Authentication required."}, status=401)
+            qs = qs.filter(farmer=user)
+
+        return JsonResponse({"listings": [serialize_listing(item) for item in qs[:100]]})
+
+    # POST -> Farmer creates new crop listing
+    user = get_request_user(request)
+    if not user:
+        return JsonResponse({"error": "Authentication required."}, status=401)
+    if user.role != User.Role.FARMER:
+        return JsonResponse({"error": "Only farmers can create crop listings."}, status=403)
+
+    if request.content_type and "multipart/form-data" in request.content_type:
+        data = request.POST
+        photo = request.FILES.get("photo")
+    else:
+        data = _json_body(request)
+        photo = None
+
+    crop_name = (data.get("crop_name") or "").strip()
+    location = (data.get("location") or user.location or "").strip()
+    if not crop_name or not location:
+        return JsonResponse({"error": "Crop name and location are required."}, status=400)
+
+    try:
+        quantity = Decimal(str(data.get("quantity", "0")))
+        min_price = Decimal(str(data.get("min_price", "0")))
+        if quantity <= 0 or min_price <= 0:
+            raise ValueError()
+    except (InvalidOperation, ValueError):
+        return JsonResponse({"error": "Quantity and minimum price must be positive numbers."}, status=400)
+
+    grade = (data.get("quality_grade") or "A").upper()
+    if grade not in dict(CropListing.Grade.choices):
+        grade = CropListing.Grade.A
+
+    listing = CropListing.objects.create(
+        farmer=user,
+        crop_name=crop_name,
+        category=(data.get("category") or "Vegetables").strip(),
+        quantity=quantity,
+        unit=(data.get("unit") or "Quintal").strip(),
+        quality_grade=grade,
+        min_price=min_price,
+        location=location,
+        harvest_date=data.get("harvest_date") or None,
+        description=(data.get("description") or "").strip(),
+        photo=photo,
+    )
+    award_points(user, 25, f"Listed {listing.crop_name} ({listing.quantity} {listing.unit})", f"LST-{listing.id}")
+    payload = serialize_listing(listing)
+    event_bus.publish("listing_created", {"listing": payload})
+    return JsonResponse({"listing": payload, "points_awarded": 25}, status=201)
+
+
+@require_GET
+def api_listing_detail(request, listing_id: int):
+    listing = CropListing.objects.select_related("farmer").filter(id=listing_id).first()
+    if not listing:
+        return JsonResponse({"error": "Listing not found."}, status=404)
+    bids = [serialize_bid(b) for b in listing.bids.select_related("buyer").order_by("-amount", "-created_at")]
+    return JsonResponse({"listing": serialize_listing(listing), "bids": bids})
+
+
+# ---------------------------------------------------------------------------
+# 3. Live Bidding, Bid Accept/Reject & SSE Stream
+# ---------------------------------------------------------------------------
+
+
+@csrf_exempt
+@require_http_methods(["POST"])
+@api_role_required(User.Role.BUYER)
+def api_place_bid(request, listing_id: int):
+    data = _json_body(request)
+    try:
+        amount = Decimal(str(data.get("amount", "0")))
+    except InvalidOperation:
+        return JsonResponse({"error": "Invalid bid amount."}, status=400)
+
+    try:
+        bid = place_live_bid(listing_id, request.api_user, amount, note=data.get("note", ""))
+    except CropListing.DoesNotExist:
+        return JsonResponse({"error": "Listing not found."}, status=404)
+    except ValueError as exc:
+        return JsonResponse({"error": str(exc)}, status=400)
+
+    return JsonResponse({"bid": serialize_bid(bid)}, status=201)
+
+
+@csrf_exempt
+@require_http_methods(["POST"])
+@api_role_required(User.Role.FARMER)
+def api_accept_bid(request, bid_id: int):
+    try:
+        tx = accept_bid(bid_id, request.api_user)
+    except Bid.DoesNotExist:
+        return JsonResponse({"error": "Bid not found."}, status=404)
+    except PermissionError as exc:
+        return JsonResponse({"error": str(exc)}, status=403)
+    except ValueError as exc:
+        return JsonResponse({"error": str(exc)}, status=400)
+
+    return JsonResponse({"transaction": serialize_transaction(tx)})
+
+
+@csrf_exempt
+@require_http_methods(["POST"])
+@api_role_required(User.Role.FARMER)
+def api_reject_bid(request, bid_id: int):
+    try:
+        bid = reject_bid(bid_id, request.api_user)
+    except Bid.DoesNotExist:
+        return JsonResponse({"error": "Bid not found."}, status=404)
+    except PermissionError as exc:
+        return JsonResponse({"error": str(exc)}, status=403)
+    except ValueError as exc:
+        return JsonResponse({"error": str(exc)}, status=400)
+
+    return JsonResponse({"bid": serialize_bid(bid)})
+
+
+@require_GET
+def api_events_stream(request):
+    """Real-time SSE endpoint streaming live bids, acceptances, and UTR verification alerts."""
+    q = event_bus.subscribe()
+
+    def generator():
+        try:
+            yield from event_bus.stream_events(q)
+        finally:
+            event_bus.unsubscribe(q)
+
+    response = StreamingHttpResponse(generator(), content_type="text/event-stream")
+    response["Cache-Control"] = "no-cache"
+    response["X-Accel-Buffering"] = "no"
+    return response
+
+
+# ---------------------------------------------------------------------------
+# 4. Transactions & Buyer Payment Proof (Screenshot + UTR) + Admin Audit
+# ---------------------------------------------------------------------------
+
+
+@require_GET
+@api_role_required(User.Role.FARMER, User.Role.BUYER, User.Role.ADMIN)
+def api_transactions(request):
+    user = request.api_user
+    qs = Transaction.objects.select_related("listing", "farmer", "buyer", "bid")
+    if user.role == User.Role.FARMER:
+        qs = qs.filter(farmer=user)
+    elif user.role == User.Role.BUYER:
+        qs = qs.filter(buyer=user)
+
+    status_filter = (request.GET.get("status") or "").strip()
+    if status_filter:
+        qs = qs.filter(verification_status=status_filter)
+
+    return JsonResponse({"transactions": [serialize_transaction(tx) for tx in qs[:100]]})
+
+
+@csrf_exempt
+@require_http_methods(["POST"])
+@api_role_required(User.Role.BUYER)
+def api_submit_payment_proof(request, tx_id: int):
+    """
+    After winning a bid, the buyer submits:
+    - utr_number (unique 10-24 alphanumeric UTR reference)
+    - payment_screenshot (image upload)
+    - payment_method ('upi', 'bank_transfer', or 'wallet')
+    """
+    utr_number = request.POST.get("utr_number", "")
+    payment_method = request.POST.get("payment_method", Transaction.PaymentMethod.UPI)
+    screenshot = request.FILES.get("payment_screenshot")
+
+    try:
+        tx = submit_payment_proof(
+            tx_id=tx_id,
+            buyer=request.api_user,
+            utr_number=utr_number,
+            screenshot_file=screenshot,
+            payment_method=payment_method,
+        )
+    except Transaction.DoesNotExist:
+        return JsonResponse({"error": "Transaction not found."}, status=404)
+    except PermissionError as exc:
+        return JsonResponse({"error": str(exc)}, status=403)
+    except ValueError as exc:
+        return JsonResponse({"error": str(exc)}, status=400)
+
+    return JsonResponse({"transaction": serialize_transaction(tx)})
+
+
+@csrf_exempt
+@require_http_methods(["POST"])
+@api_role_required(User.Role.ADMIN)
+def api_admin_verify_payment(request, tx_id: int):
+    data = _json_body(request)
+    decision = (data.get("decision") or "").strip().lower()
+    notes = (data.get("notes") or "").strip()
+
+    try:
+        tx = admin_verify_payment_proof(tx_id, request.api_user, decision, notes)
+    except Transaction.DoesNotExist:
+        return JsonResponse({"error": "Transaction not found."}, status=404)
+    except ValueError as exc:
+        return JsonResponse({"error": str(exc)}, status=400)
+
+    return JsonResponse({"transaction": serialize_transaction(tx)})
+
+
+# ---------------------------------------------------------------------------
+# 5. Buyer Prepaid Wallet (Sandbox Top-up, Ledger, Refunds)
+# ---------------------------------------------------------------------------
+
+
+@require_GET
+@api_role_required(User.Role.BUYER)
+def api_wallet(request):
+    wallet = get_or_create_wallet(request.api_user)
+    entries = [
+        {
+            "id": e.id,
+            "tx_type": e.tx_type,
+            "amount": float(e.amount),
+            "reference_code": e.reference_code,
+            "description": e.description,
+            "status": e.status,
+            "created_at": e.created_at.isoformat(),
+        }
+        for e in wallet.entries.all()[:50]
+    ]
+    return JsonResponse({"balance": float(wallet.balance), "transactions": entries})
+
+
+@csrf_exempt
+@require_http_methods(["POST"])
+@api_role_required(User.Role.BUYER)
+def api_wallet_topup(request):
+    data = _json_body(request)
+    try:
+        amount = Decimal(str(data.get("amount", "0")))
+        entry = wallet_topup(request.api_user, amount, data.get("gateway_ref"))
+    except (InvalidOperation, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, status=400)
+
+    wallet = get_or_create_wallet(request.api_user)
+    return JsonResponse(
+        {
+            "balance": float(wallet.balance),
+            "entry": {
+                "id": entry.id,
+                "reference_code": entry.reference_code,
+                "amount": float(entry.amount),
+                "tx_type": entry.tx_type,
+            },
+        },
+        status=201,
+    )
+
+
+@csrf_exempt
+@require_http_methods(["POST"])
+@api_role_required(User.Role.ADMIN)
+def api_admin_wallet_refund(request):
+    data = _json_body(request)
+    buyer = User.objects.filter(id=data.get("buyer_id"), role=User.Role.BUYER).first()
+    if not buyer:
+        return JsonResponse({"error": "Buyer not found."}, status=404)
+    try:
+        amount = Decimal(str(data.get("amount", "0")))
+        entry = wallet_refund(buyer, amount, data.get("reason") or "Admin Refund")
+    except (InvalidOperation, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, status=400)
+
+    wallet = get_or_create_wallet(buyer)
+    return JsonResponse({"buyer_id": buyer.id, "new_balance": float(wallet.balance), "reference": entry.reference_code})
+
+
+# ---------------------------------------------------------------------------
+# 6. Loyalty Rewards & Equipment Marketplace
+# ---------------------------------------------------------------------------
+
+
+@require_GET
+@api_role_required(User.Role.FARMER, User.Role.BUYER, User.Role.ADMIN)
+def api_rewards(request):
+    user = request.api_user
+    entries = [
+        {
+            "id": r.id,
+            "points_delta": r.points_delta,
+            "reason": r.reason,
+            "reference_code": r.reference_code,
+            "created_at": r.created_at.isoformat(),
+        }
+        for r in RewardPointLedger.objects.filter(user=user)[:50]
+    ]
+    return JsonResponse(
+        {
+            "balance": user.reward_points_balance,
+            "policy_note": "Loyalty points are strictly non-cash, non-loan rewards redeemable for Equipment Marketplace discounts.",
+            "ledger": entries,
+        }
+    )
+
+
+@csrf_exempt
+@require_http_methods(["GET", "POST"])
+def api_equipment(request):
+    if request.method == "GET":
+        items = EquipmentItem.objects.filter(is_active=True)
+        return JsonResponse(
+            {
+                "items": [
+                    {
+                        "id": i.id,
+                        "name": i.name,
+                        "category": i.category,
+                        "description": i.description,
+                        "price": float(i.price),
+                        "sponsor_name": i.sponsor_name,
+                        "sponsor_discount_pct": i.sponsor_discount_pct,
+                        "discounted_price": round(float(i.price) * (1 - i.sponsor_discount_pct / 100.0), 2),
+                        "max_points_redeemable": i.max_points_redeemable,
+                        "stock": i.stock,
+                    }
+                    for i in items
+                ]
+            }
+        )
+
+    user = get_request_user(request)
+    if not user or user.role != User.Role.ADMIN:
+        return JsonResponse({"error": "Admin access required."}, status=403)
+    data = _json_body(request)
+    try:
+        item = EquipmentItem.objects.create(
+            name=(data.get("name") or "").strip(),
+            category=data.get("category") or EquipmentItem.Category.SEEDS,
+            description=(data.get("description") or "").strip(),
+            price=Decimal(str(data.get("price", "0"))),
+            sponsor_name=(data.get("sponsor_name") or "AgriCare Sponsor").strip(),
+            sponsor_discount_pct=int(data.get("sponsor_discount_pct", 10)),
+            max_points_redeemable=int(data.get("max_points_redeemable", 100)),
+            stock=int(data.get("stock", 50)),
+        )
+    except Exception as exc:
+        return JsonResponse({"error": f"Invalid equipment data: {exc}"}, status=400)
+    return JsonResponse({"id": item.id, "name": item.name}, status=201)
+
+
+@csrf_exempt
+@require_http_methods(["POST"])
+@api_role_required(User.Role.FARMER, User.Role.BUYER)
+def api_equipment_order(request):
+    data = _json_body(request)
+    try:
+        order = purchase_equipment(
+            user=request.api_user,
+            item_id=int(data.get("item_id")),
+            quantity=int(data.get("quantity", 1)),
+            points_to_redeem=int(data.get("points_to_redeem", 0)),
+        )
+    except EquipmentItem.DoesNotExist:
+        return JsonResponse({"error": "Equipment item not found."}, status=404)
+    except (ValueError, TypeError) as exc:
+        return JsonResponse({"error": str(exc)}, status=400)
+
+    return JsonResponse(
+        {
+            "order": {
+                "id": order.id,
+                "item_name": order.item.name,
+                "quantity": order.quantity,
+                "original_total": float(order.original_total),
+                "sponsor_discount_amount": float(order.sponsor_discount_amount),
+                "points_redeemed": order.points_redeemed,
+                "points_discount_amount": float(order.points_discount_amount),
+                "final_payable": float(order.final_payable),
+                "remaining_points": request.api_user.reward_points_balance,
+            }
+        },
+        status=201,
+    )
+
+
+@require_GET
+@api_role_required(User.Role.FARMER, User.Role.BUYER, User.Role.ADMIN)
+def api_equipment_orders(request):
+    qs = EquipmentOrder.objects.select_related("item", "user")
+    if request.api_user.role != User.Role.ADMIN:
+        qs = qs.filter(user=request.api_user)
+    return JsonResponse(
+        {
+            "orders": [
+                {
+                    "id": o.id,
+                    "buyer_name": o.user.full_name or o.user.username,
+                    "item_name": o.item.name,
+                    "quantity": o.quantity,
+                    "final_payable": float(o.final_payable),
+                    "points_redeemed": o.points_redeemed,
+                    "sponsor_discount_amount": float(o.sponsor_discount_amount),
+                    "created_at": o.created_at.isoformat(),
+                }
+                for o in qs[:50]
+            ]
+        }
+    )
+
+
+# ---------------------------------------------------------------------------
+# 7. Market Intelligence & ML Price Prediction + AI Multilingual Voice
+# ---------------------------------------------------------------------------
+
+
+@require_GET
+def api_market_intelligence(request):
+    crop = (request.GET.get("crop") or "Tomato").strip()
+    grade = (request.GET.get("grade") or "A").strip()
+    mandi = (request.GET.get("mandi") or "").strip()
+    available_crops = sorted(
+        set(MarketPriceRecord.objects.values_list("crop_name", flat=True))
+        | set(DEFAULT_CROP_BASELINES.keys())
+    )
+    forecast = predict_crop_price(crop, grade, mandi)
+    forecast["available_crops"] = available_crops
+    return JsonResponse(forecast)
+
+
+@require_GET
+def api_ai_languages(request):
+    return JsonResponse(
+        {
+            "total_languages": len(SCHEDULED_LANGUAGES),
+            "languages": SCHEDULED_LANGUAGES,
+        }
+    )
+
+
+@csrf_exempt
+@require_http_methods(["POST"])
+def api_ai_chat(request):
+    data = _json_body(request)
+    user = get_request_user(request)
+    message = data.get("message", "")
+    language = data.get("language") or (user.preferred_language if user else "en")
+    result = generate_ai_reply(user, message, language)
+    return JsonResponse(result)
+
+
+# ---------------------------------------------------------------------------
+# 8. Admin Oversight Endpoints
+# ---------------------------------------------------------------------------
+
+
+@require_GET
+@api_role_required(User.Role.ADMIN)
+def api_admin_overview(request):
+    users = User.objects.exclude(role=User.Role.ADMIN).order_by("-created_at")
+    listings = CropListing.objects.select_related("farmer").order_by("-created_at")[:50]
+    bids = Bid.objects.select_related("listing", "buyer").order_by("-created_at")[:50]
+    txs = Transaction.objects.select_related("listing", "farmer", "buyer").order_by("-created_at")[:50]
+    wallet_txs = WalletTransaction.objects.select_related("wallet__buyer").order_by("-created_at")[:40]
+
+    gmv = (
+        Transaction.objects.filter(verification_status=Transaction.VerificationStatus.VERIFIED)
+        .aggregate(total=Sum("amount"))["total"]
+        or Decimal("0.00")
+    )
+
+    return JsonResponse(
+        {
+            "stats": {
+                "total_farmers": User.objects.filter(role=User.Role.FARMER).count(),
+                "total_buyers": User.objects.filter(role=User.Role.BUYER).count(),
+                "open_listings": CropListing.objects.filter(status=CropListing.Status.OPEN).count(),
+                "total_bids": Bid.objects.count(),
+                "pending_utr_audits": Transaction.objects.filter(
+                    verification_status=Transaction.VerificationStatus.PROOF_SUBMITTED
+                ).count(),
+                "verified_gmv": float(gmv),
+            },
+            "users": [_serialize_user(u) for u in users[:100]],
+            "listings": [serialize_listing(l) for l in listings],
+            "bids": [serialize_bid(b) for b in bids],
+            "transactions": [serialize_transaction(t) for t in txs],
+            "wallet_transactions": [
+                {
+                    "id": wt.id,
+                    "buyer_id": wt.wallet.buyer_id,
+                    "buyer_name": wt.wallet.buyer.full_name or wt.wallet.buyer.username,
+                    "tx_type": wt.tx_type,
+                    "amount": float(wt.amount),
+                    "reference_code": wt.reference_code,
+                    "description": wt.description,
+                    "created_at": wt.created_at.isoformat(),
+                }
+                for wt in wallet_txs
+            ],
+        }
+    )
+
+
+@csrf_exempt
+@require_http_methods(["POST"])
+@api_role_required(User.Role.ADMIN)
+def api_admin_toggle_user(request, user_id: int):
+    target = User.objects.filter(id=user_id).exclude(role=User.Role.ADMIN).first()
+    if not target:
+        return JsonResponse({"error": "User not found."}, status=404)
+    target.is_suspended = not target.is_suspended
+    target.save(update_fields=["is_suspended"])
+    return JsonResponse({"user": _serialize_user(target)})
+
+
+# ---------------------------------------------------------------------------
+# 9. Farmer Earnings & Bank / UPI Withdrawal Endpoints
+# ---------------------------------------------------------------------------
+
+
+@require_GET
+@api_role_required(User.Role.FARMER)
+def api_farmer_earnings(request):
+    return JsonResponse(get_farmer_earnings_summary(request.api_user))
+
+
+@csrf_exempt
+@require_http_methods(["POST"])
+@api_role_required(User.Role.FARMER)
+def api_farmer_withdraw(request):
+    data = _json_body(request)
+    try:
+        amount = Decimal(str(data.get("amount", "0")))
+        withdrawal = request_farmer_withdrawal(
+            farmer=request.api_user,
+            amount=amount,
+            payout_method=data.get("payout_method", "upi"),
+            upi_id=data.get("upi_id", ""),
+            account_number=data.get("account_number", ""),
+            ifsc_code=data.get("ifsc_code", ""),
+            account_holder=data.get("account_holder", ""),
+        )
+    except (InvalidOperation, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, status=400)
+
+    summary = get_farmer_earnings_summary(request.api_user)
+    summary["withdrawal"] = serialize_withdrawal(withdrawal)
+    return JsonResponse(summary, status=201)

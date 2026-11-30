@@ -1,0 +1,9 @@
+Django>=6.0,<7.0
+Pillow>=10.0.0
+asgiref>=3.8.0
+
+# Optional production & ML extensions (core app also includes pure-Python fallbacks)
+# psycopg2-binary>=2.9.9
+# scikit-learn>=1.5.0
+# xgboost>=2.1.0
+# google-genai>=1.0.0

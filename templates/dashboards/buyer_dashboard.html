@@ -1,0 +1,460 @@
+{% extends "base.html" %}
+{% block title %}Buyer Dashboard — AI-KrishiSeva{% endblock %}
+
+{% block nav_links %}
+  <span class="pill pill-amber">Buyer: {{ user.business_name|default:user.full_name }}</span>
+  <span class="pill pill-gray">Aadhaar: {{ user.masked_aadhaar }}</span>
+  <span class="pill pill-green"><span class="live-dot"></span> Live Auctions</span>
+  <button class="btn btn-outline btn-sm" onclick="logoutUser('/login/buyer/')">Logout</button>
+{% endblock %}
+
+{% block content %}
+<div class="container" style="padding: 24px 20px 44px;">
+  <!-- KPIs -->
+  <div class="grid grid-4" style="margin-bottom: 18px;">
+    <div class="kpi-card">
+      <div class="kpi-label">Prepaid Wallet Balance</div>
+      <div class="kpi-value" id="kpiWallet">₹0</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Open Crop Lots</div>
+      <div class="kpi-value" id="kpiOpenLots">0</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Won Deals (Action Needed)</div>
+      <div class="kpi-value" id="kpiWonPending">0</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Loyalty Points</div>
+      <div class="kpi-value" id="kpiBuyerPts">{{ user.reward_points_balance }}</div>
+    </div>
+  </div>
+
+  <div class="tab-bar">
+    <button class="tab-btn active" data-tab="tabMarket">Live Crop Marketplace & Bidding</button>
+    <button class="tab-btn" data-tab="tabWonDeals">Won Bids & Payment Proof (UTR + Screenshot)</button>
+    <button class="tab-btn" data-tab="tabWallet">Prepaid Wallet & Receipts</button>
+    <button class="tab-btn" data-tab="tabBuyerIntel">Market Intelligence</button>
+    <button class="tab-btn" data-tab="tabBuyerAI">AI Assistant</button>
+  </div>
+
+  <!-- TAB 1: Marketplace & Live Bidding -->
+  <div id="tabMarket" class="tab-panel active">
+    <div class="card" style="margin-bottom:16px;">
+      <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:end;">
+        <div style="flex:1; min-width:180px;">
+          <label class="form-label">Search Crop / Location</label>
+          <input id="filterQ" class="form-control" placeholder="Tomato, Onion, Shivamogga...">
+        </div>
+        <div>
+          <label class="form-label">Category</label>
+          <select id="filterCat" class="form-control">
+            <option value="">All Categories</option>
+            <option value="Vegetables">Vegetables</option>
+            <option value="Grains">Grains</option>
+            <option value="Spices">Spices</option>
+            <option value="Oilseeds">Oilseeds</option>
+          </select>
+        </div>
+        <div>
+          <label class="form-label">Quality Grade</label>
+          <select id="filterGrade" class="form-control">
+            <option value="">All Grades</option>
+            <option value="A">Grade A</option>
+            <option value="B">Grade B</option>
+            <option value="C">Grade C</option>
+          </select>
+        </div>
+        <button class="btn btn-amber" onclick="loadMarketplace()">Filter</button>
+      </div>
+    </div>
+
+    <div id="marketplaceGrid" class="grid grid-3"></div>
+  </div>
+
+  <!-- TAB 2: Won Bids & Mandatory Payment Proof (Screenshot + UTR) -->
+  <div id="tabWonDeals" class="tab-panel">
+    <div class="alert-banner alert-warn">
+      <strong>Mandatory Post-Bid Step:</strong> After a farmer accepts your bid, complete payment (via UPI, Bank Transfer, or Wallet)
+      and submit both your <strong>Payment Screenshot</strong> and <strong>UTR Number</strong> for Admin verification.
+    </div>
+    <div class="card">
+      <h2 style="margin-top:0;">My Won Bids & Payment Proof Submissions</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Receipt</th><th>Crop Lot</th><th>Farmer</th><th>Amount</th><th>UTR Number</th><th>Screenshot</th><th>Status</th><th>Action</th></tr>
+          </thead>
+          <tbody id="buyerTxBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 3: Prepaid Wallet -->
+  <div id="tabWallet" class="tab-panel">
+    <div class="grid grid-2" style="align-items:start;">
+      <div class="card">
+        <h2 style="margin-top:0;">Buyer Prepaid Wallet (Sandbox Gateway)</h2>
+        <p style="color:var(--muted); font-size:0.9rem;">Funding your wallet is optional until a purchase or payment occurs.</p>
+        <div class="kpi-value" style="color:var(--emerald); margin-bottom:14px;" id="walletCardBal">₹0.00</div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px;">
+          <button class="btn btn-outline btn-sm" onclick="topupWallet(5000)">+ ₹5,000</button>
+          <button class="btn btn-outline btn-sm" onclick="topupWallet(15000)">+ ₹15,000</button>
+          <button class="btn btn-outline btn-sm" onclick="topupWallet(30000)">+ ₹30,000</button>
+        </div>
+        <form id="customTopupForm" style="display:flex; gap:8px;">
+          <input id="customTopupAmount" type="number" min="100" class="form-control" placeholder="Custom amount ₹" required>
+          <button type="submit" class="btn btn-amber">Add Funds</button>
+        </form>
+      </div>
+      <div class="card">
+        <h2 style="margin-top:0;">Wallet Ledger & Receipts</h2>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Type</th><th>Amount</th><th>Ref</th><th>Details</th></tr></thead>
+            <tbody id="walletLedgerBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 4: Market Intelligence -->
+  <div id="tabBuyerIntel" class="tab-panel">
+    <div class="card">
+      <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:end; margin-bottom:16px;">
+        <div>
+          <label class="form-label">Crop</label>
+          <select id="bIntelCrop" class="form-control"></select>
+        </div>
+        <button id="bLoadIntelBtn" class="btn btn-amber">Check Price Forecast</button>
+      </div>
+      <div id="bIntelSummary" class="grid grid-4" style="margin-bottom:16px;"></div>
+      <div class="grid grid-2">
+        <div class="card" style="box-shadow:none;"><div id="bIntelChart"></div></div>
+        <div class="card" style="box-shadow:none;"><div id="bIntelMandis"></div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 5: AI Assistant -->
+  <div id="tabBuyerAI" class="tab-panel">
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+        <h2 style="margin:0;">AI-KrishiSeva Market Advisor</h2>
+        <select id="buyerAiLang" class="form-control" style="width:auto;">
+          {% for lang in languages %}
+            <option value="{{ lang.code }}">{{ lang.name }} ({{ lang.native }})</option>
+          {% endfor %}
+        </select>
+        <label style="font-size:0.85rem;"><input type="checkbox" id="buyerAiSpeakToggle"> Voice Reply</label>
+      </div>
+      <div id="buyerAiChatLog" class="chat-log"></div>
+      <div style="display:flex; gap:8px; margin-top:10px; flex-wrap:wrap;">
+        <input id="buyerAiInput" class="form-control" style="flex:1; min-width:220px;" placeholder="Ask about Onion/Tomato prices or UTR verification...">
+        <button id="buyerAiMicBtn" type="button" class="btn btn-amber">Voice Mic</button>
+        <button id="buyerAiStopSpeakBtn" type="button" class="btn btn-danger">Stop Speaker</button>
+        <button id="buyerAiSendBtn" type="button" class="btn btn-primary">Send</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Live Bid Modal -->
+<div id="bidModal" class="modal-backdrop">
+  <div class="modal-box">
+    <h2 style="margin-top:0;">Place Live Bid</h2>
+    <p id="bidModalSummary" style="color:var(--muted);"></p>
+    <form id="placeBidForm">
+      <input type="hidden" id="bidListingId">
+      <div class="form-group">
+        <label class="form-label">Your Bid Amount (₹) *</label>
+        <input id="bidAmountInput" type="number" step="1" class="form-control" required>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Optional Note to Farmer</label>
+        <input id="bidNoteInput" type="text" class="form-control" placeholder="Pickup within 24 hours">
+      </div>
+      <div style="display:flex; gap:10px; justify-content:end;">
+        <button type="button" class="btn btn-outline" onclick="closeModal('bidModal')">Cancel</button>
+        <button type="submit" class="btn btn-amber">Submit Live Bid</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Mandatory Payment Proof (UTR + Screenshot) Modal -->
+<div id="proofModal" class="modal-backdrop">
+  <div class="modal-box">
+    <h2 style="margin-top:0;">Submit Payment Screenshot & UTR</h2>
+    <div id="proofDealInfo" class="alert-banner alert-info"></div>
+    <form id="submitProofForm">
+      <input type="hidden" id="proofTxId">
+      <div class="form-group">
+        <label class="form-label">Payment Method *</label>
+        <select id="proofMethod" class="form-control">
+          <option value="upi">UPI / QR Transfer (krishiseva@upi)</option>
+          <option value="bank_transfer">NEFT / IMPS / RTGS</option>
+          <option value="wallet">Buyer Prepaid Wallet</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">UTR / Transaction Reference Number * (10–24 chars)</label>
+        <input id="proofUtr" class="form-control" placeholder="e.g., 433498112233" required>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Upload Payment Screenshot (PNG / JPG / WEBP) *</label>
+        <input id="proofFile" type="file" accept="image/*" class="form-control" required>
+        <button type="button" id="genSampleScreenshotBtn" class="btn btn-outline btn-sm" style="margin-top:8px;">
+          Generate Sample Payment Screenshot PNG (Demo Helper)
+        </button>
+      </div>
+      <div style="display:flex; gap:10px; justify-content:end; margin-top:14px;">
+        <button type="button" class="btn btn-outline" onclick="closeModal('proofModal')">Cancel</button>
+        <button type="submit" class="btn btn-primary">Submit UTR & Screenshot</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+{{ languages|json_script:"buyerLanguagesData" }}
+<script>
+const LANGUAGES = JSON.parse(document.getElementById("buyerLanguagesData").textContent);
+
+document.querySelectorAll(".tab-btn").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
+    document.querySelectorAll(".tab-panel").forEach((p) => p.classList.remove("active"));
+    btn.classList.add("active");
+    document.getElementById(btn.dataset.tab).classList.add("active");
+  });
+});
+
+function closeModal(id) {
+  document.getElementById(id).classList.remove("open");
+}
+
+async function loadMarketplace() {
+  const q = encodeURIComponent(document.getElementById("filterQ").value.trim());
+  const cat = encodeURIComponent(document.getElementById("filterCat").value);
+  const grade = encodeURIComponent(document.getElementById("filterGrade").value);
+  const data = await apiFetch(`/api/listings/?status=open&q=${q}&category=${cat}&grade=${grade}`);
+  const items = data.listings || [];
+  document.getElementById("kpiOpenLots").textContent = items.length;
+
+  const grid = document.getElementById("marketplaceGrid");
+  if (!items.length) {
+    grid.innerHTML = "<p style='color:var(--muted)'>No matching open crop auctions right now.</p>";
+    return;
+  }
+  grid.innerHTML = items
+    .map((l) => {
+      const nextSuggest = Math.max(l.min_price, l.current_highest_bid) + 500;
+      return `
+      <div class="card">
+        ${l.photo_url ? `<img src="${l.photo_url}" class="crop-thumb" alt="${escapeHtml(l.crop_name)}">` : `<div class="crop-thumb" style="display:grid;place-items:center;font-weight:700;color:var(--emerald-dark);">${escapeHtml(l.crop_name)} • Grade ${l.quality_grade}</div>`}
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-top:10px;">
+          <strong style="font-size:1.05rem;">${escapeHtml(l.crop_name)}</strong>
+          <span class="pill pill-green">Grade ${l.quality_grade}</span>
+        </div>
+        <div style="font-size:0.86rem; color:var(--muted); margin:6px 0;">
+          Farmer: ${escapeHtml(l.farmer_name)} • ${escapeHtml(l.location)}<br>
+          Quantity: <strong>${l.quantity} ${escapeHtml(l.unit)}</strong>
+        </div>
+        <div style="display:flex; justify-content:space-between; margin:10px 0;">
+          <span>Min: <strong>${formatINR(l.min_price)}</strong></span>
+          <span>Top Bid: <strong style="color:var(--emerald);">${formatINR(l.current_highest_bid)}</strong></span>
+        </div>
+        <button class="btn btn-amber" style="width:100%;" onclick='openBidModal(${l.id}, "${escapeHtml(l.crop_name)}", ${l.min_price}, ${l.current_highest_bid}, ${nextSuggest})'>
+          Place / Raise Bid
+        </button>
+      </div>`;
+    })
+    .join("");
+}
+
+function openBidModal(id, cropName, minP, highP, suggest) {
+  document.getElementById("bidListingId").value = id;
+  document.getElementById("bidModalSummary").textContent =
+    `${cropName} — Minimum Reserve: ${formatINR(minP)} | Current Highest Bid: ${formatINR(highP)}`;
+  document.getElementById("bidAmountInput").value = suggest;
+  document.getElementById("bidModal").classList.add("open");
+}
+
+document.getElementById("placeBidForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const id = document.getElementById("bidListingId").value;
+  try {
+    await apiFetch(`/api/listings/${id}/bid/`, {
+      method: "POST",
+      body: {
+        amount: document.getElementById("bidAmountInput").value,
+        note: document.getElementById("bidNoteInput").value,
+      },
+    });
+    closeModal("bidModal");
+    showToast("Live bid placed!", "success");
+    await loadMarketplace();
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+});
+
+async function loadTransactions() {
+  const data = await apiFetch("/api/transactions/");
+  const txs = data.transactions || [];
+  document.getElementById("kpiWonPending").textContent = txs.filter(
+    (t) => t.verification_status === "awaiting_proof" || t.verification_status === "rejected"
+  ).length;
+
+  const tbody = document.getElementById("buyerTxBody");
+  if (!txs.length) {
+    tbody.innerHTML = "<tr><td colspan='8' style='color:var(--muted)'>No won bids yet. Place bids in the Marketplace tab!</td></tr>";
+    return;
+  }
+  tbody.innerHTML = txs
+    .map((t) => {
+      const canSubmit = t.verification_status === "awaiting_proof" || t.verification_status === "rejected";
+      const cls = t.verification_status === "verified" ? "pill-green" : t.verification_status === "rejected" ? "pill-red" : "pill-amber";
+      return `
+      <tr>
+        <td><code>${escapeHtml(t.receipt_number)}</code></td>
+        <td>${escapeHtml(t.crop_name)} (${t.quantity} ${escapeHtml(t.unit)})</td>
+        <td>${escapeHtml(t.farmer_name)}</td>
+        <td><strong>${formatINR(t.amount)}</strong></td>
+        <td>${t.utr_number ? `<code>${escapeHtml(t.utr_number)}</code>` : "—"}</td>
+        <td>${t.payment_screenshot_url ? `<a href="${t.payment_screenshot_url}" target="_blank" class="btn btn-outline btn-sm">View</a>` : "—"}</td>
+        <td><span class="pill ${cls}">${escapeHtml(t.verification_status.replace("_", " ").toUpperCase())}</span>
+            ${t.admin_notes ? `<div style="font-size:0.78rem;color:var(--muted);">${escapeHtml(t.admin_notes)}</div>` : ""}
+        </td>
+        <td>
+          ${canSubmit ? `<button class="btn btn-primary btn-sm" onclick='openProofModal(${t.id}, "${escapeHtml(t.crop_name)}", ${t.amount}, "${escapeHtml(t.receipt_number)}")'>Submit UTR & Screenshot</button>` : "Submitted"}
+        </td>
+      </tr>`;
+    })
+    .join("");
+}
+
+let activeProofAmount = 0;
+function openProofModal(txId, cropName, amount, receipt) {
+  activeProofAmount = amount;
+  document.getElementById("proofTxId").value = txId;
+  document.getElementById("proofDealInfo").innerHTML =
+    `Deal <strong>${escapeHtml(receipt)}</strong> (${escapeHtml(cropName)}) — Payable: <strong>${formatINR(amount)}</strong>`;
+  document.getElementById("proofUtr").value = `UTR${Date.now().toString().slice(-10)}`;
+  document.getElementById("proofModal").classList.add("open");
+}
+
+document.getElementById("genSampleScreenshotBtn").addEventListener("click", async () => {
+  const utr = document.getElementById("proofUtr").value.trim() || "UTR202611309911";
+  const file = await generateDemoReceiptPngFile(utr, formatINR(activeProofAmount));
+  const dt = new DataTransfer();
+  dt.items.add(file);
+  document.getElementById("proofFile").files = dt.files;
+  showToast("Sample payment screenshot PNG attached!", "success");
+});
+
+document.getElementById("submitProofForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const txId = document.getElementById("proofTxId").value;
+  const fd = new FormData();
+  fd.append("payment_method", document.getElementById("proofMethod").value);
+  fd.append("utr_number", document.getElementById("proofUtr").value.trim());
+  const file = document.getElementById("proofFile").files[0];
+  if (file) fd.append("payment_screenshot", file);
+
+  try {
+    await apiFetch(`/api/transactions/${txId}/submit-proof/`, { method: "POST", body: fd });
+    closeModal("proofModal");
+    showToast("Payment screenshot & UTR submitted for Admin verification!", "success");
+    await Promise.all([loadTransactions(), loadWallet()]);
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+});
+
+async function loadWallet() {
+  const data = await apiFetch("/api/wallet/");
+  document.getElementById("kpiWallet").textContent = formatINR(data.balance);
+  document.getElementById("walletCardBal").textContent = formatINR(data.balance);
+  const tbody = document.getElementById("walletLedgerBody");
+  if (!data.transactions.length) {
+    tbody.innerHTML = "<tr><td colspan='4' style='color:var(--muted)'>No wallet transactions yet.</td></tr>";
+    return;
+  }
+  tbody.innerHTML = data.transactions
+    .map((e) => `
+      <tr>
+        <td><span class="pill ${e.tx_type === 'debit' ? 'pill-red' : 'pill-green'}">${escapeHtml(e.tx_type.toUpperCase())}</span></td>
+        <td><strong>${formatINR(e.amount)}</strong></td>
+        <td><code>${escapeHtml(e.reference_code)}</code></td>
+        <td>${escapeHtml(e.description)}</td>
+      </tr>
+    `)
+    .join("");
+}
+
+async function topupWallet(amount) {
+  try {
+    await apiFetch("/api/wallet/topup/", { method: "POST", body: { amount } });
+    showToast(`Added ${formatINR(amount)} to Prepaid Wallet!`, "success");
+    await loadWallet();
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+document.getElementById("customTopupForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const amt = document.getElementById("customTopupAmount").value;
+  await topupWallet(amt);
+  document.getElementById("customTopupAmount").value = "";
+});
+
+async function loadBuyerIntel(crop = "Tomato") {
+  const data = await apiFetch(`/api/market/intelligence/?crop=${encodeURIComponent(crop)}&grade=A`);
+  const sel = document.getElementById("bIntelCrop");
+  if (!sel.options.length && data.available_crops) {
+    sel.innerHTML = data.available_crops.map((c) => `<option value="${escapeHtml(c)}" ${c === crop ? "selected" : ""}>${escapeHtml(c)}</option>`).join("");
+  }
+  document.getElementById("bIntelSummary").innerHTML = `
+    <div class="kpi-card"><div class="kpi-label">Current Avg</div><div class="kpi-value">${formatINR(data.current_avg_modal)}</div></div>
+    <div class="kpi-card"><div class="kpi-label">ML Forecast</div><div class="kpi-value" style="color:var(--emerald);">${formatINR(data.predicted_modal_price)}</div></div>
+    <div class="kpi-card"><div class="kpi-label">Trend</div><div class="kpi-value">${escapeHtml(data.trend)}</div></div>
+    <div class="kpi-card"><div class="kpi-label">Best Mandi</div><div class="kpi-value" style="font-size:1.15rem;">${escapeHtml(data.best_mandi)}</div></div>
+  `;
+  renderMarketChart(document.getElementById("bIntelChart"), data.historical_series);
+  renderMandiBars(document.getElementById("bIntelMandis"), data.mandi_comparison);
+}
+
+document.getElementById("bLoadIntelBtn").addEventListener("click", () => {
+  loadBuyerIntel(document.getElementById("bIntelCrop").value);
+});
+
+connectLiveStream({
+  listing_created: () => loadMarketplace(),
+  bid_placed: () => loadMarketplace(),
+  bid_accepted: async () => {
+    showToast("A bid was accepted! Check Won Bids tab to submit Payment Screenshot & UTR.", "info");
+    await Promise.all([loadMarketplace(), loadTransactions()]);
+  },
+  payment_verified: async () => {
+    showToast("Your UTR payment proof was verified by Admin! +50 points credited.", "success");
+    await loadTransactions();
+  },
+  payment_rejected: async () => {
+    showToast("Payment proof was rejected. Please re-submit clear screenshot & UTR.", "error");
+    await Promise.all([loadTransactions(), loadWallet()]);
+  },
+});
+
+loadMarketplace();
+loadTransactions();
+loadWallet();
+loadBuyerIntel();
+initAIAssistantWidget("buyerAi", LANGUAGES);
+</script>
+{% endblock %}

@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}API Reference — AI-KrishiSeva{% endblock %}
+
+{% block content %}
+<div class="container" style="padding: 28px 20px;">
+  <div class="card">
+    <h1 style="margin-top:0;">AI-KrishiSeva REST & Real-Time SSE API</h1>
+    <p style="color:var(--muted);">Authenticate via Session Cookie (browser) or <code>Authorization: Bearer &lt;JWT&gt;</code> returned by OTP/Admin login.</p>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Method</th><th>Endpoint</th><th>Role</th><th>Description</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>POST</code></td><td><code>/api/auth/request-otp/</code></td><td>Public</td><td>Validate Mobile + 12-digit Aadhaar & issue OTP challenge</td></tr>
+          <tr><td><code>POST</code></td><td><code>/api/auth/verify-otp/</code></td><td>Public</td><td>Verify OTP, register/login Farmer or Buyer, issue JWT</td></tr>
+          <tr><td><code>POST</code></td><td><code>/api/auth/admin-login/</code></td><td>Public</td><td>Authenticate Admin via username + password</td></tr>
+          <tr><td><code>GET/POST</code></td><td><code>/api/listings/</code></td><td>Public / Farmer</td><td>Search/filter crops or create new listing (+25 pts)</td></tr>
+          <tr><td><code>POST</code></td><td><code>/api/listings/&lt;id&gt;/bid/</code></td><td>Buyer</td><td>Place or raise real-time bid</td></tr>
+          <tr><td><code>POST</code></td><td><code>/api/bids/&lt;id&gt;/accept/</code></td><td>Farmer</td><td>Accept best bid & create awaiting-proof transaction</td></tr>
+          <tr><td><code>GET</code></td><td><code>/api/events/stream/</code></td><td>Public</td><td>SSE stream for live bids, acceptance & payment alerts</td></tr>
+          <tr><td><code>POST</code></td><td><code>/api/transactions/&lt;id&gt;/submit-proof/</code></td><td>Buyer</td><td>Upload payment screenshot image + unique UTR number</td></tr>
+          <tr><td><code>POST</code></td><td><code>/api/transactions/&lt;id&gt;/verify/</code></td><td>Admin</td><td>Verify or reject payment proof & credit reward points</td></tr>
+          <tr><td><code>GET/POST</code></td><td><code>/api/wallet/</code>, <code>/api/wallet/topup/</code></td><td>Buyer</td><td>View balance/ledger and sandbox gateway top-up</td></tr>
+          <tr><td><code>GET/POST</code></td><td><code>/api/equipment/</code>, <code>/api/equipment/order/</code></td><td>All / Farmer</td><td>Browse sponsored equipment & redeem loyalty points</td></tr>
+          <tr><td><code>GET</code></td><td><code>/api/market/intelligence/</code></td><td>Public</td><td>Agmarknet mandi comparisons & ML price forecast</td></tr>
+          <tr><td><code>POST</code></td><td><code>/api/ai/chat/</code></td><td>All</td><td>Multilingual AI Agent (22-language registry; EN/HI/KN live)</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,41 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}AI-KrishiSeva{% endblock %}</title>
+  <link rel="icon" type="image/jpeg" href="{% static 'img/krishiseva_logo.jpg' %}">
+  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+  {% block head_extra %}{% endblock %}
+</head>
+
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="/" class="brand">
+        <img src="{% static 'img/krishiseva_logo.jpg' %}" alt="AI-KrishiSeva Logo" class="brand-logo">
+        <span>AI-KrishiSeva</span>
+      </a>
+      <div class="nav-actions">
+        {% block nav_links %}
+
+        <a href="/login/farmer/" class="btn btn-primary btn-sm">Farmer Login</a>
+        <a href="/login/buyer/" class="btn btn-amber btn-sm">Buyer Login</a>
+        <a href="/login/admin/" class="btn btn-indigo btn-sm">Admin Login</a>
+        {% endblock %}
+      </div>
+    </div>
+  </header>
+
+  <main>
+    {% block content %}{% endblock %}
+  </main>
+
+  <div id="toastContainer" class="toast-container"></div>
+  <script src="{% static 'js/common.js' %}"></script>
+  {% block scripts %}{% endblock %}
+</body>
+
+</html>

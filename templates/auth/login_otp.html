@@ -1,0 +1,168 @@
+{% extends "base.html" %}
+{% block title %}{{ role_title }} — AI-KrishiSeva{% endblock %}
+
+{% block content %}
+<div class="container" style="max-width: 520px; padding: 38px 20px;">
+  <div class="card">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+      <span class="pill {% if role == 'farmer' %}pill-green{% else %}pill-amber{% endif %}">
+        {{ role|upper }} PORTAL
+      </span>
+      {% if role == 'farmer' %}
+        <span class="pill pill-green">Free • ₹0 Fee</span>
+      {% else %}
+        <span class="pill pill-gray">Wallet Optional Until Purchase</span>
+      {% endif %}
+    </div>
+
+    <h1 style="margin:6px 0 6px; font-size:1.55rem;">
+      {% if mode == 'register' %}
+        Create {{ role|title }} Account
+      {% else %}
+        {{ role|title }} Sign In
+      {% endif %}
+    </h1>
+    <p style="color:var(--muted); font-size:0.92rem; margin-top:0;">
+      Aadhaar-verified authentication: enter your Mobile Number and 12-digit Aadhaar Card Number to receive an OTP.
+    </p>
+
+    {% if sandbox_mode and mode == 'login' %}
+      <div class="alert-banner alert-info" style="display:flex; justify-content:space-between; align-items:center; gap:10px;">
+        <div>
+          <strong>Demo {{ role|title }}:</strong><br>
+          Mobile: <code>{{ demo_mobile }}</code> | Aadhaar: <code>{{ demo_aadhaar }}</code>
+        </div>
+        <button type="button" id="fillDemoBtn" class="btn btn-outline btn-sm">Fill Demo</button>
+      </div>
+    {% endif %}
+
+    <div id="otpBox" class="alert-banner alert-success" style="display:none;"></div>
+
+    <form id="authForm">
+      {% if mode == 'register' %}
+      <div class="form-group">
+        <label class="form-label" for="fullName">Full Name *</label>
+        <input id="fullName" class="form-control" type="text" placeholder="e.g., Ramesh Gowda" required>
+      </div>
+      {% if role == 'buyer' %}
+      <div class="form-group">
+        <label class="form-label" for="businessName">Business / Mandi Name</label>
+        <input id="businessName" class="form-control" type="text" placeholder="e.g., Kaveri Agro Traders">
+      </div>
+      {% endif %}
+      <div class="form-group">
+        <label class="form-label" for="location">District / Mandi Location</label>
+        <input id="location" class="form-control" type="text" placeholder="e.g., Shivamogga, Karnataka">
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="prefLang">Preferred Language</label>
+        <select id="prefLang" class="form-control">
+          {% for lang in languages %}
+            <option value="{{ lang.code }}">{{ lang.name }} ({{ lang.native }})</option>
+          {% endfor %}
+        </select>
+      </div>
+      {% endif %}
+
+      <div class="form-group">
+        <label class="form-label" for="mobile">Mobile Number (10 digits) *</label>
+        <input id="mobile" class="form-control" type="tel" maxlength="10" placeholder="9876543210" required>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="aadhaar">Aadhaar Card Number (12 digits) *</label>
+        <input id="aadhaar" class="form-control" type="text" maxlength="14" placeholder="234567890123" required>
+        <small style="color:var(--muted);">Stored securely as salted SHA-256 hash; only last 4 digits are displayed.</small>
+      </div>
+
+      <div id="otpStep" style="display:none;">
+        <div class="form-group">
+          <label class="form-label" for="otpInput">Enter 6-Digit OTP *</label>
+          <input id="otpInput" class="form-control" type="text" maxlength="6" placeholder="123456">
+        </div>
+        <button type="button" id="verifyOtpBtn" class="btn {% if role == 'farmer' %}btn-primary{% else %}btn-amber{% endif %}" style="width:100%;">
+          Verify OTP & Enter {{ role|title }} Dashboard
+        </button>
+      </div>
+
+      <button type="button" id="requestOtpBtn" class="btn {% if role == 'farmer' %}btn-primary{% else %}btn-amber{% endif %}" style="width:100%;">
+        Request OTP
+      </button>
+    </form>
+
+    <hr style="border:none; border-top:1px solid var(--border); margin:18px 0;">
+    <div style="display:flex; justify-content:space-between; font-size:0.88rem; flex-wrap:wrap; gap:8px;">
+      {% if mode == 'login' %}
+        <a href="/register/{{ role }}/" style="color:var(--emerald); font-weight:600;">New {{ role|title }}? Register here</a>
+      {% else %}
+        <a href="/login/{{ role }}/" style="color:var(--emerald); font-weight:600;">Already registered? Sign In</a>
+      {% endif %}
+      <a href="/" style="color:var(--muted);">Back to Home</a>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const role = "{{ role }}";
+const mode = "{{ mode }}";
+
+const fillBtn = document.getElementById("fillDemoBtn");
+if (fillBtn) {
+  fillBtn.addEventListener("click", () => {
+    document.getElementById("mobile").value = "{{ demo_mobile }}";
+    document.getElementById("aadhaar").value = "{{ demo_aadhaar }}";
+  });
+}
+
+document.getElementById("requestOtpBtn").addEventListener("click", async () => {
+  const mobile = document.getElementById("mobile").value.trim();
+  const aadhaar_number = document.getElementById("aadhaar").value.trim();
+  try {
+    const data = await apiFetch("/api/auth/request-otp/", {
+      method: "POST",
+      body: { role, mode, mobile, aadhaar_number },
+    });
+    const otpBox = document.getElementById("otpBox");
+    otpBox.style.display = "block";
+    otpBox.innerHTML = `Aadhaar verified (${escapeHtml(data.masked_aadhaar)}). ` +
+      (data.sandbox_otp ? `<strong>Sandbox OTP: <code>${escapeHtml(data.sandbox_otp)}</code></strong>` : "OTP sent to your mobile.");
+    if (data.sandbox_otp) {
+      document.getElementById("otpInput").value = data.sandbox_otp;
+    }
+    document.getElementById("otpStep").style.display = "block";
+    document.getElementById("requestOtpBtn").textContent = "Resend OTP";
+    document.getElementById("requestOtpBtn").className = "btn btn-outline";
+    document.getElementById("requestOtpBtn").style.marginTop = "10px";
+    showToast("OTP sent!", "success");
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+});
+
+document.getElementById("verifyOtpBtn").addEventListener("click", async () => {
+  const payload = {
+    role,
+    mode,
+    mobile: document.getElementById("mobile").value.trim(),
+    aadhaar_number: document.getElementById("aadhaar").value.trim(),
+    otp: document.getElementById("otpInput").value.trim(),
+  };
+  if (mode === "register") {
+    payload.full_name = document.getElementById("fullName").value.trim();
+    payload.location = document.getElementById("location").value.trim();
+    payload.preferred_language = document.getElementById("prefLang").value;
+    const biz = document.getElementById("businessName");
+    if (biz) payload.business_name = biz.value.trim();
+  }
+  try {
+    const res = await apiFetch("/api/auth/verify-otp/", { method: "POST", body: payload });
+    showToast("Authenticated! Redirecting...", "success");
+    window.location.href = res.redirect_url;
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+});
+</script>
+{% endblock %}

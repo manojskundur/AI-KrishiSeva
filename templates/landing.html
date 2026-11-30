@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+{% block title %}AI-KrishiSeva — Direct Farmer-to-Buyer Live Bidding{% endblock %}
+
+{% block content %}
+<section
+  style="background: linear-gradient(180deg, rgba(6, 15, 10, 0.52) 0%, rgba(10, 26, 16, 0.72) 100%); color: #fff; padding: 54px 0; border-bottom: 1px solid var(--border);">
+  <div class="container">
+    <div class="grid grid-2" style="align-items: center;">
+      <div>
+        <span class="pill pill-green">
+          Stock Market for Indian Crops • 0% Farmer Fee
+        </span>
+        <h1 style="font-size: 2.45rem; line-height: 1.15; margin: 14px 0 12px; color: #ffffff; text-shadow: 0 3px 16px rgba(0, 0, 0, 0.65);">
+          Sell Produce Directly to Verified Buyers via Live Bidding
+        </h1>
+        <p style="color: #e2f5e9; font-size: 1.05rem; max-width: 580px; text-shadow: 0 1px 8px rgba(0, 0, 0, 0.55);">
+          Eliminate middlemen with transparent price discovery, Aadhaar-verified login for Farmers & Buyers,
+          UTR + payment screenshot audit, prepaid buyer wallet, Agmarknet ML price forecasts, and a multilingual AI
+          voice assistant.
+        </p>
+        <div style="display: flex; gap: 12px; flex-wrap: wrap; margin-top: 22px;">
+          <a href="/register/farmer/" class="btn btn-primary" style="background:#22c55e; color:#052e16;">Free Farmer
+            Registration</a>
+          <a href="/login/farmer/" class="btn btn-outline"
+            style="background:transparent; color:#fff; border-color:rgba(255,255,255,0.45);">Farmer Login</a>
+          <a href="/login/buyer/" class="btn btn-amber">Buyer Login</a>
+          <a href="/login/admin/" class="btn btn-indigo">Admin Login</a>
+        </div>
+      </div>
+
+      <div class="grid grid-2">
+        <div class="kpi-card"
+          style="background: rgba(255,255,255,0.1); border-color: rgba(255,255,255,0.2); color: #fff;">
+          <div class="kpi-label" style="color: #bbf7d0;">Active Auctions</div>
+          <div class="kpi-value">{{ open_listings_count }}</div>
+        </div>
+        <div class="kpi-card"
+          style="background: rgba(255,255,255,0.1); border-color: rgba(255,255,255,0.2); color: #fff;">
+          <div class="kpi-label" style="color: #bbf7d0;">Verified Farmers</div>
+          <div class="kpi-value">{{ farmers_count }}</div>
+        </div>
+        <div class="kpi-card"
+          style="background: rgba(255,255,255,0.1); border-color: rgba(255,255,255,0.2); color: #fff;">
+          <div class="kpi-label" style="color: #bbf7d0;">Settled Deals</div>
+          <div class="kpi-value">{{ verified_deals_count }}</div>
+        </div>
+        <div class="kpi-card"
+          style="background: rgba(255,255,255,0.1); border-color: rgba(255,255,255,0.2); color: #fff;">
+          <div class="kpi-label" style="color: #bbf7d0;">Voice Languages</div>
+          <div class="kpi-value">{{ languages_count }}</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="container" style="padding: 36px 20px;">
+  <h2 style="margin-top:0;">Three Separate Role Portals</h2>
+  <div class="grid grid-3">
+    <div class="card">
+      <span class="pill pill-green">100% Free Forever</span>
+      <h3>Farmer Portal</h3>
+      <p style="color:var(--muted);">
+        Login with Mobile + 12-digit Aadhaar + OTP. List crops for free, receive real-time buyer bids,
+        accept the best offer, earn loyalty points, buy discounted equipment, and talk to AI in your language.
+      </p>
+      <div style="display:flex; gap:8px; margin-top:12px;">
+        <a href="/login/farmer/" class="btn btn-primary btn-sm">Farmer Login</a>
+        <a href="/register/farmer/" class="btn btn-outline btn-sm">Register Free</a>
+      </div>
+    </div>
+
+    <div class="card">
+      <span class="pill pill-amber">Aadhaar KYC + Wallet</span>
+      <h3>Buyer Portal</h3>
+      <p style="color:var(--muted);">
+        Login with Mobile + 12-digit Aadhaar + OTP. Filter verified crop lots, place live bids, fund your
+        prepaid wallet optionally at checkout, and upload Payment Screenshot + UTR Number after winning.
+      </p>
+      <div style="display:flex; gap:8px; margin-top:12px;">
+        <a href="/login/buyer/" class="btn btn-amber btn-sm">Buyer Login</a>
+        <a href="/register/buyer/" class="btn btn-outline btn-sm">Register Buyer</a>
+      </div>
+    </div>
+
+    <div class="card">
+      <span class="pill pill-indigo">Audit & Governance</span>
+      <h3>Admin Portal</h3>
+      <p style="color:var(--muted);">
+        Dedicated Admin login to inspect buyer payment screenshots & UTR numbers, approve/reject deals,
+        audit masked Aadhaar KYC, manage refunds, and configure sponsored equipment discounts.
+      </p>
+      <div style="display:flex; gap:8px; margin-top:12px;">
+        <a href="/login/admin/" class="btn btn-indigo btn-sm">Admin Login</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="container" style="padding-bottom: 44px;">
+  <div class="card">
+    <h2 style="margin-top:0;">How the Mandatory Demo Flow Works</h2>
+    <div class="grid grid-4">
+      <div><strong>1. Aadhaar + OTP Login</strong><br><span style="color:var(--muted);font-size:0.9rem;">Farmer & Buyer
+          sign in on separate portals using 12-digit Aadhaar (hashed & masked) + Mobile OTP.</span></div>
+      <div><strong>2. Live Crop Bidding</strong><br><span style="color:var(--muted);font-size:0.9rem;">Farmer lists
+          produce; multiple buyers compete in real time via SSE live streams; Farmer accepts best bid.</span></div>
+      <div><strong>3. Payment Screenshot + UTR</strong><br><span style="color:var(--muted);font-size:0.9rem;">Winning
+          buyer submits payment screenshot image + unique UTR reference number via UPI or Wallet.</span></div>
+      <div><strong>4. Admin Audit & Rewards</strong><br><span style="color:var(--muted);font-size:0.9rem;">Admin
+          verifies UTR + screenshot, closes deal, issues receipt, and awards loyalty points for equipment
+          discounts.</span></div>
+    </div>
+  </div>
+</section>
+{% endblock %}

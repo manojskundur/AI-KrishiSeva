@@ -1,0 +1,8 @@
+crop_name,mandi_name,state,min_price,max_price,modal_price,arrival_tonnes,source
+Tomato,Shivamogga APMC,Karnataka,2170,2560,2350,32.5,Agmarknet
+Tomato,Bengaluru KR Market,Karnataka,2440,2830,2620,45.0,Agmarknet
+Onion,Nashik Lasalgaon,Maharashtra,2770,3160,2950,70.2,data.gov.in
+Onion,Bengaluru Yeshwanthpur,Karnataka,2900,3290,3080,51.0,eNAM
+Paddy (Rice),Shivamogga APMC,Karnataka,2740,3130,2920,64.0,Agmarknet
+Turmeric,Erode APMC,Tamil Nadu,11920,12310,12100,18.4,eNAM
+Wheat,Indore Mandi,Madhya Pradesh,2500,2890,2680,88.0,Agmarknet

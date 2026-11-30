@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}Admin Login — AI-KrishiSeva{% endblock %}
+
+{% block content %}
+<div class="container" style="max-width: 460px; padding: 44px 20px;">
+  <div class="card">
+    <span class="pill pill-indigo">ADMINISTRATION PORTAL</span>
+    <h1 style="margin:10px 0 6px; font-size:1.55rem;">Admin Sign In</h1>
+    <p style="color:var(--muted); font-size:0.9rem; margin-top:0;">
+      Verify buyer payment screenshots & UTR numbers, manage KYC users, and oversee platform settlements.
+    </p>
+
+    {% if sandbox_mode %}
+    <div class="alert-banner alert-info" style="display:flex; justify-content:space-between; align-items:center; gap:10px;">
+      <div>
+        <strong>Demo Admin:</strong><br>
+        User: <code>admin</code> | Pass: <code>Admin@1234</code>
+      </div>
+      <button type="button" id="fillAdminDemo" class="btn btn-outline btn-sm">Fill Demo</button>
+    </div>
+    {% endif %}
+
+    <form id="adminLoginForm">
+      <div class="form-group">
+        <label class="form-label" for="adminUsername">Admin Username</label>
+        <input id="adminUsername" class="form-control" type="text" placeholder="admin" required>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="adminPassword">Password</label>
+        <input id="adminPassword" class="form-control" type="password" placeholder="••••••••" required>
+      </div>
+      <button type="submit" class="btn btn-indigo" style="width:100%;">Sign In to Admin Dashboard</button>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const fillAdmin = document.getElementById("fillAdminDemo");
+if (fillAdmin) {
+  fillAdmin.addEventListener("click", () => {
+    document.getElementById("adminUsername").value = "admin";
+    document.getElementById("adminPassword").value = "Admin@1234";
+  });
+}
+
+document.getElementById("adminLoginForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  try {
+    const res = await apiFetch("/api/auth/admin-login/", {
+      method: "POST",
+      body: {
+        username: document.getElementById("adminUsername").value.trim(),
+        password: document.getElementById("adminPassword").value,
+      },
+    });
+    window.location.href = res.redirect_url;
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+});
+</script>
+{% endblock %}
