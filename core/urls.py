@@ -44,6 +44,7 @@ urlpatterns = [
     # Rewards & Equipment Marketplace APIs
     path("api/rewards/", views_api.api_rewards, name="api_rewards"),
     path("api/equipment/", views_api.api_equipment, name="api_equipment"),
+    path("api/equipment/<int:item_id>/", views_api.api_equipment_update, name="api_equipment_update"),
     path("api/equipment/order/", views_api.api_equipment_order, name="api_equipment_order"),
     path("api/equipment/orders/", views_api.api_equipment_orders, name="api_equipment_orders"),
     # Market Intelligence & AI Multilingual Voice APIs

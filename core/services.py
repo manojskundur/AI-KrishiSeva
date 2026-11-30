@@ -420,15 +420,18 @@ def purchase_equipment(user: User, item_id: int, quantity: int, points_to_redeem
     sponsor_discount = (original_total * Decimal(item.sponsor_discount_pct) / Decimal("100")).quantize(
         Decimal("0.01")
     )
-    after_sponsor = original_total - sponsor_discount
+    member_discount = (original_total * Decimal(item.member_discount_pct) / Decimal("100")).quantize(
+        Decimal("0.01")
+    )
+    after_exclusive = max(Decimal("0.00"), original_total - sponsor_discount - member_discount)
 
     available_points = user.reward_points_balance
     max_allowed_for_order = item.max_points_redeemable * quantity
     usable_points = max(0, min(points_to_redeem, available_points, max_allowed_for_order))
     # 1 loyalty point = INR 1 equipment discount (capped so final payable >= 0)
-    points_discount = min(Decimal(usable_points), after_sponsor)
+    points_discount = min(Decimal(usable_points), after_exclusive)
     actual_points_used = int(points_discount)
-    final_payable = (after_sponsor - points_discount).quantize(Decimal("0.01"))
+    final_payable = (after_exclusive - points_discount).quantize(Decimal("0.01"))
 
     if actual_points_used > 0:
         award_points(
@@ -447,6 +450,7 @@ def purchase_equipment(user: User, item_id: int, quantity: int, points_to_redeem
         quantity=quantity,
         original_total=original_total,
         sponsor_discount_amount=sponsor_discount,
+        member_discount_amount=member_discount,
         points_redeemed=actual_points_used,
         points_discount_amount=points_discount,
         final_payable=final_payable,

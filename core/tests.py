@@ -227,7 +227,7 @@ class AgriConnectEndToEndTests(TestCase):
         self.assertEqual(wd2.json()["available_balance"], 10000.0)
         self.assertEqual(wd2.json()["withdrawal"]["destination_label"], "Bank A/C XXXX9012")
 
-        # 7. Farmer redeems points in Equipment Marketplace with sponsor discount
+        # 7. Farmer redeems points in Equipment Marketplace with sponsor + exclusive member discounts
         eq_resp = farmer_c.post(
             "/api/equipment/order/",
             data={"item_id": self.equip.id, "quantity": 1, "points_to_redeem": 150},
@@ -237,6 +237,19 @@ class AgriConnectEndToEndTests(TestCase):
         # Price 1000 - 20% sponsor (200) - 150 pts = 650
         self.assertEqual(eq_resp.json()["order"]["final_payable"], 650.0)
         self.assertEqual(eq_resp.json()["order"]["remaining_points"], 125)
+
+        # Admin adds exclusive 10% member discount -> combined 30% off + filtering works
+        upd_eq = admin_c.patch(
+            f"/api/equipment/{self.equip.id}/",
+            data={"member_discount_pct": 10, "stock": 20},
+            content_type="application/json",
+        )
+        self.assertEqual(upd_eq.status_code, 200)
+        eq_list = farmer_c.get("/api/equipment/?category=seeds&q=Hybrid").json()["items"]
+        self.assertEqual(eq_list[0]["total_exclusive_discount_pct"], 30)
+        self.assertEqual(eq_list[0]["discounted_price"], 700.0)
+        eq_orders = farmer_c.get("/api/equipment/orders/").json()["orders"]
+        self.assertEqual(len(eq_orders), 1)
 
         # 8. Buyer demos Prepaid Wallet top-up
         topup_resp = buyer1_c.post(

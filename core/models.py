@@ -233,6 +233,8 @@ class EquipmentItem(models.Model):
     price = models.DecimalField(max_digits=10, decimal_places=2)
     sponsor_name = models.CharField(max_length=100, default="AgriCare Sponsor")
     sponsor_discount_pct = models.PositiveSmallIntegerField(default=10)
+    member_discount_pct = models.PositiveSmallIntegerField(default=0)
+    exclusive_tag = models.CharField(max_length=60, default="Verified Farmer Exclusive")
     max_points_redeemable = models.PositiveIntegerField(default=100)
     stock = models.PositiveIntegerField(default=50)
     is_active = models.BooleanField(default=True)
@@ -243,13 +245,14 @@ class EquipmentItem(models.Model):
 
 
 class EquipmentOrder(models.Model):
-    """Tracks farmer equipment orders using sponsor discounts + loyalty points."""
+    """Tracks farmer equipment orders using sponsor + exclusive member discounts + loyalty points."""
 
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="equipment_orders")
     item = models.ForeignKey(EquipmentItem, on_delete=models.PROTECT, related_name="orders")
     quantity = models.PositiveIntegerField(default=1)
     original_total = models.DecimalField(max_digits=10, decimal_places=2)
     sponsor_discount_amount = models.DecimalField(max_digits=10, decimal_places=2)
+    member_discount_amount = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal("0.00"))
     points_redeemed = models.PositiveIntegerField(default=0)
     points_discount_amount = models.DecimalField(max_digits=10, decimal_places=2)
     final_payable = models.DecimalField(max_digits=10, decimal_places=2)

@@ -285,50 +285,89 @@ class Command(BaseCommand):
             tx5.save()
             award_points(farmer1, 150, "Completed sale of Maize (AGRI-20261128-VER01)", tx5.receipt_number)
 
-        # 5. Sponsored Equipment Marketplace
-        if EquipmentItem.objects.count() == 0:
-            EquipmentItem.objects.bulk_create([
-                EquipmentItem(
-                    name="Hybrid Tomato Seed Pack (500g)",
-                    category=EquipmentItem.Category.SEEDS,
-                    description="High-yield disease-tolerant hybrid seeds.",
-                    price=Decimal("1200.00"),
-                    sponsor_name="Kaveri Seeds Sponsor",
-                    sponsor_discount_pct=15,
-                    max_points_redeemable=120,
-                    stock=60,
-                ),
-                EquipmentItem(
-                    name="Organic Bio-NPK Fertilizer (50 kg)",
-                    category=EquipmentItem.Category.FERTILIZERS,
-                    description="Enriched organic NPK booster for vegetable & grain crops.",
-                    price=Decimal("950.00"),
-                    sponsor_name="IFFCO Green Partner",
-                    sponsor_discount_pct=20,
-                    max_points_redeemable=100,
-                    stock=80,
-                ),
-                EquipmentItem(
-                    name="Battery Knapsack Sprayer (16L)",
-                    category=EquipmentItem.Category.TOOLS,
-                    description="Rechargeable 12V crop sprayer with dual brass nozzles.",
-                    price=Decimal("3200.00"),
-                    sponsor_name="AgriCare Equipment",
-                    sponsor_discount_pct=12,
-                    max_points_redeemable=250,
-                    stock=25,
-                ),
-                EquipmentItem(
-                    name="Soil pH & Moisture Digital Tester",
-                    category=EquipmentItem.Category.TOOLS,
-                    description="Instant 3-in-1 soil health probe for precision farming.",
-                    price=Decimal("850.00"),
-                    sponsor_name="AgriSense CSR",
-                    sponsor_discount_pct=10,
-                    max_points_redeemable=100,
-                    stock=40,
-                ),
-            ])
+        # 5. Sponsored Equipment Marketplace with Exclusive Discounts
+        equipment_catalog = [
+            {
+                "name": "Hybrid Tomato Seed Pack (500g)",
+                "category": EquipmentItem.Category.SEEDS,
+                "description": "High-yield disease-tolerant hybrid seeds.",
+                "price": Decimal("1200.00"),
+                "sponsor_name": "Kaveri Seeds Sponsor",
+                "sponsor_discount_pct": 15,
+                "member_discount_pct": 5,
+                "exclusive_tag": "Verified Farmer Exclusive",
+                "max_points_redeemable": 120,
+                "stock": 60,
+            },
+            {
+                "name": "Organic Bio-NPK Fertilizer (50 kg)",
+                "category": EquipmentItem.Category.FERTILIZERS,
+                "description": "Enriched organic NPK booster for vegetable & grain crops.",
+                "price": Decimal("950.00"),
+                "sponsor_name": "IFFCO Green Partner",
+                "sponsor_discount_pct": 20,
+                "member_discount_pct": 5,
+                "exclusive_tag": "Monsoon Harvest Deal",
+                "max_points_redeemable": 100,
+                "stock": 80,
+            },
+            {
+                "name": "Battery Knapsack Sprayer (16L)",
+                "category": EquipmentItem.Category.TOOLS,
+                "description": "Rechargeable 12V crop sprayer with dual brass nozzles.",
+                "price": Decimal("3200.00"),
+                "sponsor_name": "AgriCare Equipment",
+                "sponsor_discount_pct": 12,
+                "member_discount_pct": 8,
+                "exclusive_tag": "20% Combined Exclusive Off",
+                "max_points_redeemable": 250,
+                "stock": 25,
+            },
+            {
+                "name": "Soil pH & Moisture Digital Tester",
+                "category": EquipmentItem.Category.TOOLS,
+                "description": "Instant 3-in-1 soil health probe for precision farming.",
+                "price": Decimal("850.00"),
+                "sponsor_name": "AgriSense CSR",
+                "sponsor_discount_pct": 10,
+                "member_discount_pct": 10,
+                "exclusive_tag": "Smart Farming Exclusive",
+                "max_points_redeemable": 100,
+                "stock": 40,
+            },
+            {
+                "name": "Solar Insect Light Trap",
+                "category": EquipmentItem.Category.TOOLS,
+                "description": "Zero-electricity eco pest trap with auto-dusk solar sensor.",
+                "price": Decimal("2400.00"),
+                "sponsor_name": "GreenShield AgriTech",
+                "sponsor_discount_pct": 15,
+                "member_discount_pct": 10,
+                "exclusive_tag": "Eco Pest Exclusive (25% Off)",
+                "max_points_redeemable": 200,
+                "stock": 30,
+            },
+            {
+                "name": "Micro-Drip Irrigation Kit (1 Acre)",
+                "category": EquipmentItem.Category.TOOLS,
+                "description": "Complete inline lateral drip tubing, filter, and emitters for water savings.",
+                "price": Decimal("6500.00"),
+                "sponsor_name": "Jain Irrigation Partner",
+                "sponsor_discount_pct": 18,
+                "member_discount_pct": 7,
+                "exclusive_tag": "Water Saver Exclusive",
+                "max_points_redeemable": 400,
+                "stock": 18,
+            },
+        ]
+        for item_data in equipment_catalog:
+            obj, created_eq = EquipmentItem.objects.get_or_create(
+                name=item_data["name"], defaults=item_data
+            )
+            if not created_eq and obj.member_discount_pct == 0:
+                obj.member_discount_pct = item_data["member_discount_pct"]
+                obj.exclusive_tag = item_data["exclusive_tag"]
+                obj.save(update_fields=["member_discount_pct", "exclusive_tag"])
 
         # 6. Historical Mandi Prices (Agmarknet / data.gov.in / eNAM sample data)
         if MarketPriceRecord.objects.count() == 0:

@@ -340,13 +340,35 @@
   <!-- TAB 5: Rewards & Equipment -->
   <div id="tabEquipment" class="tab-panel">
     <div class="alert-banner alert-info">
-      <strong>Loyalty Points Policy:</strong> Points are non-cash, non-loan rewards earned on free registration (+100),
-      crop listing (+25), and verified sale completion (+150). Redeem points for discounts on agricultural supplies below.
+      <strong>Exclusive Equipment Discounts + Loyalty Points:</strong> Verified farmers get <strong>Company Sponsor Discounts + Exclusive Member Discounts</strong> on seeds, fertilizers, and tools, plus extra savings by redeeming non-cash loyalty points.
     </div>
+
+    <div class="card" style="margin-bottom:18px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
+        <h2 style="margin:0;">Agricultural Equipment Marketplace (Exclusive Deals)</h2>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+          <input id="equipSearchInput" class="form-control" style="width:200px; padding:7px 10px;" placeholder="Search seeds, tools...">
+          <select id="equipCatFilter" class="form-control" style="width:auto; padding:7px 10px;">
+            <option value="">All Categories</option>
+            <option value="seeds">Seeds</option>
+            <option value="fertilizers">Fertilizers</option>
+            <option value="tools">Farm Tools &amp; Machinery</option>
+          </select>
+          <button type="button" class="btn btn-primary btn-sm" onclick="loadRewardsAndEquipment()">Filter</button>
+        </div>
+      </div>
+      <div id="equipmentCatalog" class="grid grid-3" style="gap:14px;"></div>
+    </div>
+
     <div class="grid grid-2" style="align-items:start;">
       <div class="card">
-        <h2 style="margin-top:0;">Sponsored Equipment Marketplace</h2>
-        <div id="equipmentCatalog" class="grid" style="gap:12px;"></div>
+        <h2 style="margin-top:0;">My Equipment Orders &amp; Savings</h2>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Item</th><th>Qty</th><th>Paid</th><th>Saved</th><th>Date</th></tr></thead>
+            <tbody id="farmerEquipOrdersBody"></tbody>
+          </table>
+        </div>
       </div>
       <div class="card">
         <h2 style="margin-top:0;">My Loyalty Points Ledger (<span id="ledgerPointsTotal">0</span> pts)</h2>
@@ -358,6 +380,35 @@
         </div>
       </div>
     </div>
+  </div>
+</div>
+
+<!-- Equipment Order & Exclusive Discount Checkout Modal -->
+<div id="equipmentOrderModal" class="modal-backdrop" onclick="this.classList.remove('open')">
+  <div class="modal-box" onclick="event.stopPropagation()">
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:10px;">
+      <h2 id="eqModalTitle" style="margin:0; font-size:1.25rem;">Order Equipment</h2>
+      <span id="eqModalBadge" class="pill pill-green">Exclusive Deal</span>
+    </div>
+    <p id="eqModalMeta" style="color:var(--muted); font-size:0.88rem;"></p>
+    <form id="equipmentOrderForm">
+      <input type="hidden" id="eqOrderItemId">
+      <div class="grid grid-2">
+        <div class="form-group">
+          <label class="form-label">Quantity</label>
+          <input id="eqOrderQty" type="number" min="1" value="1" class="form-control" oninput="recalcEquipmentTotal()">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Redeem Loyalty Points (Available: <span id="eqAvailPts">0</span>)</label>
+          <input id="eqOrderPts" type="number" min="0" value="0" class="form-control" oninput="recalcEquipmentTotal()">
+        </div>
+      </div>
+      <div id="eqPriceBreakdown" class="alert-banner alert-success" style="font-size:0.9rem;"></div>
+      <div style="display:flex; gap:10px; justify-content:end;">
+        <button type="button" class="btn btn-outline" onclick="document.getElementById('equipmentOrderModal').classList.remove('open')">Cancel</button>
+        <button type="submit" class="btn btn-primary">Confirm Exclusive Order</button>
+      </div>
+    </form>
   </div>
 </div>
 
@@ -632,10 +683,22 @@ function openImg(url) {
   document.getElementById("imgModal").classList.add("open");
 }
 
+let farmerPointsBalance = 0;
+let equipmentItemsCache = [];
+let activeEquipItem = null;
+
 async function loadRewardsAndEquipment() {
-  const [rew, eq] = await Promise.all([apiFetch("/api/rewards/"), apiFetch("/api/equipment/")]);
-  document.getElementById("kpiPoints").textContent = rew.balance;
-  document.getElementById("ledgerPointsTotal").textContent = rew.balance;
+  const cat = encodeURIComponent(document.getElementById("equipCatFilter")?.value || "");
+  const q = encodeURIComponent(document.getElementById("equipSearchInput")?.value.trim() || "");
+  const [rew, eq, ordersData] = await Promise.all([
+    apiFetch("/api/rewards/"),
+    apiFetch(`/api/equipment/?category=${cat}&q=${q}`),
+    apiFetch("/api/equipment/orders/"),
+  ]);
+  farmerPointsBalance = Number(rew.balance || 0);
+  equipmentItemsCache = eq.items || [];
+  document.getElementById("kpiPoints").textContent = farmerPointsBalance;
+  document.getElementById("ledgerPointsTotal").textContent = farmerPointsBalance;
 
   document.getElementById("rewardsLedgerBody").innerHTML = (rew.ledger || [])
     .map((r) => `
@@ -647,35 +710,104 @@ async function loadRewardsAndEquipment() {
     `)
     .join("");
 
-  document.getElementById("equipmentCatalog").innerHTML = (eq.items || [])
-    .map((i) => `
-      <div style="border:1px solid var(--border); border-radius:10px; padding:12px;">
-        <div style="display:flex; justify-content:space-between; align-items:center;">
-          <strong>${escapeHtml(i.name)}</strong>
-          <span class="pill pill-green">${i.sponsor_discount_pct}% Off (${escapeHtml(i.sponsor_name)})</span>
+  const ordersBody = document.getElementById("farmerEquipOrdersBody");
+  const orders = ordersData.orders || [];
+  ordersBody.innerHTML = orders.length
+    ? orders.map((o) => `
+        <tr>
+          <td><strong>${escapeHtml(o.item_name)}</strong><br><small style="color:var(--muted);">${escapeHtml(o.sponsor_name || '')}</small></td>
+          <td>${o.quantity}</td>
+          <td><strong>${formatINR(o.final_payable)}</strong></td>
+          <td style="color:var(--emerald);"><strong>${formatINR(o.total_saved)}</strong></td>
+          <td>${new Date(o.created_at).toLocaleDateString()}</td>
+        </tr>
+      `).join("")
+    : "<tr><td colspan='5' style='color:var(--muted);'>No equipment orders yet.</td></tr>";
+
+  const catEl = document.getElementById("equipmentCatalog");
+  catEl.innerHTML = equipmentItemsCache.length
+    ? equipmentItemsCache.map((i) => `
+      <div class="card" style="box-shadow:none; padding:14px; display:flex; flex-direction:column; justify-content:space-between; gap:8px;">
+        <div>
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap;">
+            <span class="pill pill-amber">${escapeHtml(i.exclusive_tag || 'Exclusive Deal')}</span>
+            <span class="pill pill-green">${i.total_exclusive_discount_pct}% Off</span>
+          </div>
+          <h3 style="margin:8px 0 4px; font-size:1.05rem;">${escapeHtml(i.name)}</h3>
+          <small style="color:var(--muted);">By ${escapeHtml(i.sponsor_name)} (${i.sponsor_discount_pct}% sponsor + ${i.member_discount_pct}% farmer exclusive) • Stock: ${i.stock}</small>
+          <p style="font-size:0.85rem; color:var(--muted); margin:6px 0;">${escapeHtml(i.description)}</p>
         </div>
-        <p style="font-size:0.86rem; color:var(--muted); margin:6px 0;">${escapeHtml(i.description)}</p>
-        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-          <span>MRP <s>${formatINR(i.price)}</s> → <strong>${formatINR(i.discounted_price)}</strong> (Redeem up to ${i.max_points_redeemable} pts)</span>
-          <button class="btn btn-primary btn-sm" onclick="orderEquipment(${i.id}, ${i.max_points_redeemable})">Redeem & Order</button>
+        <div>
+          <div style="margin-bottom:8px;">
+            MRP <s style="color:var(--muted);">${formatINR(i.price)}</s> → <strong style="font-size:1.1rem; color:var(--emerald);">${formatINR(i.discounted_price)}</strong>
+            <div style="font-size:0.8rem; color:var(--muted);">Redeem up to ${i.max_points_redeemable} loyalty pts</div>
+          </div>
+          <button type="button" class="btn btn-primary btn-sm" style="width:100%;" onclick="openEquipmentOrderModal(${i.id})">
+            Order with Exclusive Discounts
+          </button>
         </div>
       </div>
-    `)
-    .join("");
+    `).join("")
+    : "<p style='color:var(--muted);'>No matching agricultural equipment found.</p>";
 }
 
-async function orderEquipment(itemId, maxPts) {
+function openEquipmentOrderModal(itemId) {
+  const item = equipmentItemsCache.find((x) => x.id === itemId);
+  if (!item) return;
+  activeEquipItem = item;
+  document.getElementById("eqOrderItemId").value = item.id;
+  document.getElementById("eqModalTitle").textContent = item.name;
+  document.getElementById("eqModalBadge").textContent = `${item.total_exclusive_discount_pct}% Exclusive Off`;
+  document.getElementById("eqModalMeta").textContent =
+    `Sponsored by ${item.sponsor_name} • In Stock: ${item.stock} • Max ${item.max_points_redeemable} pts/unit`;
+  document.getElementById("eqAvailPts").textContent = farmerPointsBalance;
+  document.getElementById("eqOrderQty").value = 1;
+  document.getElementById("eqOrderQty").max = item.stock;
+  document.getElementById("eqOrderPts").value = Math.min(farmerPointsBalance, item.max_points_redeemable);
+  recalcEquipmentTotal();
+  document.getElementById("equipmentOrderModal").classList.add("open");
+}
+
+function recalcEquipmentTotal() {
+  if (!activeEquipItem) return;
+  const qty = Math.max(1, parseInt(document.getElementById("eqOrderQty").value || "1", 10));
+  const rawPts = Math.max(0, parseInt(document.getElementById("eqOrderPts").value || "0", 10));
+  const maxAllowed = Math.min(farmerPointsBalance, activeEquipItem.max_points_redeemable * qty);
+  const pts = Math.min(rawPts, maxAllowed);
+  const mrpTotal = activeEquipItem.price * qty;
+  const sponsorSave = (mrpTotal * activeEquipItem.sponsor_discount_pct) / 100;
+  const memberSave = (mrpTotal * activeEquipItem.member_discount_pct) / 100;
+  const afterDiscounts = Math.max(0, mrpTotal - sponsorSave - memberSave);
+  const ptsSave = Math.min(pts, afterDiscounts);
+  const finalPayable = Math.max(0, afterDiscounts - ptsSave);
+  document.getElementById("eqPriceBreakdown").innerHTML = `
+    MRP Total: <strong>${formatINR(mrpTotal)}</strong><br>
+    Sponsor Discount (${activeEquipItem.sponsor_discount_pct}%): <strong>-${formatINR(sponsorSave)}</strong><br>
+    Farmer Exclusive Discount (${activeEquipItem.member_discount_pct}%): <strong>-${formatINR(memberSave)}</strong><br>
+    Loyalty Points (${Math.floor(ptsSave)} pts): <strong>-${formatINR(ptsSave)}</strong><br>
+    <hr style="border:none;border-top:1px solid var(--border);margin:6px 0;">
+    Final Payable: <strong style="font-size:1.1rem;">${formatINR(finalPayable)}</strong>
+  `;
+}
+
+document.getElementById("equipmentOrderForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
   try {
     const res = await apiFetch("/api/equipment/order/", {
       method: "POST",
-      body: { item_id: itemId, quantity: 1, points_to_redeem: maxPts },
+      body: {
+        item_id: document.getElementById("eqOrderItemId").value,
+        quantity: document.getElementById("eqOrderQty").value,
+        points_to_redeem: document.getElementById("eqOrderPts").value,
+      },
     });
-    showToast(`Ordered ${res.order.item_name}! Payable: ${formatINR(res.order.final_payable)} (Saved ${res.order.points_redeemed} pts)`, "success");
+    document.getElementById("equipmentOrderModal").classList.remove("open");
+    showToast(`Ordered ${res.order.item_name}! Final Payable: ${formatINR(res.order.final_payable)} (Redeemed ${res.order.points_redeemed} pts)`, "success");
     await loadRewardsAndEquipment();
   } catch (err) {
     showToast(err.message, "error");
   }
-}
+});
 
 async function loadMarketIntel(crop = "Tomato", grade = "A") {
   const data = await apiFetch(`/api/market/intelligence/?crop=${encodeURIComponent(crop)}&grade=${encodeURIComponent(grade)}`);

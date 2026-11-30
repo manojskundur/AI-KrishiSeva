@@ -132,6 +132,10 @@
           <div class="grid grid-3">
             <div class="form-group"><label class="form-label">Sponsor Name</label><input name="sponsor_name" class="form-control" value="AgriCare Corp"></div>
             <div class="form-group"><label class="form-label">Sponsor % Off</label><input name="sponsor_discount_pct" type="number" value="15" class="form-control"></div>
+            <div class="form-group"><label class="form-label">Member Exclusive % Off</label><input name="member_discount_pct" type="number" value="5" class="form-control"></div>
+          </div>
+          <div class="grid grid-2">
+            <div class="form-group"><label class="form-label">Exclusive Tag</label><input name="exclusive_tag" class="form-control" value="Verified Farmer Exclusive"></div>
             <div class="form-group"><label class="form-label">Max Points</label><input name="max_points_redeemable" type="number" value="100" class="form-control"></div>
           </div>
           <div class="form-group"><label class="form-label">Description</label><textarea name="description" rows="2" class="form-control"></textarea></div>
@@ -243,8 +247,24 @@ async function loadAdminData() {
     .join("");
 
   document.getElementById("adminEquipList").innerHTML = (eq.items || [])
-    .map((i) => `<div style="border-bottom:1px solid var(--border); padding:8px 0;"><strong>${escapeHtml(i.name)}</strong> — ${formatINR(i.price)} (${i.sponsor_discount_pct}% off by ${escapeHtml(i.sponsor_name)})</div>`)
+    .map((i) => `
+      <div style="border-bottom:1px solid var(--border); padding:10px 0; display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+        <div>
+          <strong>${escapeHtml(i.name)}</strong> — ${formatINR(i.price)} → <strong style="color:var(--emerald);">${formatINR(i.discounted_price)}</strong><br>
+          <small style="color:var(--muted);">${i.sponsor_discount_pct}% Sponsor + ${i.member_discount_pct}% Member Exclusive (${escapeHtml(i.sponsor_name)}) • Stock: ${i.stock}</small>
+        </div>
+        <button class="btn btn-outline btn-sm" onclick="boostEquipmentDiscount(${i.id}, ${i.member_discount_pct}, ${i.stock})">+5% Off &amp; +10 Stock</button>
+      </div>`)
     .join("");
+}
+
+async function boostEquipmentDiscount(itemId, curMemberPct, curStock) {
+  await apiFetch(`/api/equipment/${itemId}/`, {
+    method: "PATCH",
+    body: { member_discount_pct: Math.min(30, curMemberPct + 5), stock: curStock + 10 },
+  });
+  showToast("Updated exclusive discount & stock!", "success");
+  await loadAdminData();
 }
 
 function openAudit(tx) {

@@ -657,6 +657,12 @@ def api_rewards(request):
 def api_equipment(request):
     if request.method == "GET":
         items = EquipmentItem.objects.filter(is_active=True)
+        category = (request.GET.get("category") or "").strip().lower()
+        q = (request.GET.get("q") or "").strip()
+        if category:
+            items = items.filter(category=category)
+        if q:
+            items = items.filter(Q(name__icontains=q) | Q(description__icontains=q) | Q(sponsor_name__icontains=q))
         return JsonResponse(
             {
                 "items": [
@@ -668,7 +674,13 @@ def api_equipment(request):
                         "price": float(i.price),
                         "sponsor_name": i.sponsor_name,
                         "sponsor_discount_pct": i.sponsor_discount_pct,
-                        "discounted_price": round(float(i.price) * (1 - i.sponsor_discount_pct / 100.0), 2),
+                        "member_discount_pct": i.member_discount_pct,
+                        "total_exclusive_discount_pct": min(80, i.sponsor_discount_pct + i.member_discount_pct),
+                        "exclusive_tag": i.exclusive_tag,
+                        "discounted_price": round(
+                            max(0.0, float(i.price) * (1 - min(80, i.sponsor_discount_pct + i.member_discount_pct) / 100.0)),
+                            2,
+                        ),
                         "max_points_redeemable": i.max_points_redeemable,
                         "stock": i.stock,
                     }
@@ -688,13 +700,37 @@ def api_equipment(request):
             description=(data.get("description") or "").strip(),
             price=Decimal(str(data.get("price", "0"))),
             sponsor_name=(data.get("sponsor_name") or "AgriCare Sponsor").strip(),
-            sponsor_discount_pct=int(data.get("sponsor_discount_pct", 10)),
-            max_points_redeemable=int(data.get("max_points_redeemable", 100)),
-            stock=int(data.get("stock", 50)),
+            sponsor_discount_pct=min(70, max(0, int(data.get("sponsor_discount_pct", 10)))),
+            member_discount_pct=min(30, max(0, int(data.get("member_discount_pct", 5)))),
+            exclusive_tag=(data.get("exclusive_tag") or "Verified Farmer Exclusive").strip(),
+            max_points_redeemable=max(0, int(data.get("max_points_redeemable", 100))),
+            stock=max(0, int(data.get("stock", 50))),
         )
     except Exception as exc:
         return JsonResponse({"error": f"Invalid equipment data: {exc}"}, status=400)
     return JsonResponse({"id": item.id, "name": item.name}, status=201)
+
+
+@csrf_exempt
+@require_http_methods(["PATCH", "POST"])
+@api_role_required(User.Role.ADMIN)
+def api_equipment_update(request, item_id: int):
+    item = EquipmentItem.objects.filter(id=item_id).first()
+    if not item:
+        return JsonResponse({"error": "Equipment item not found."}, status=404)
+    data = _json_body(request)
+    if "sponsor_discount_pct" in data:
+        item.sponsor_discount_pct = min(70, max(0, int(data["sponsor_discount_pct"])))
+    if "member_discount_pct" in data:
+        item.member_discount_pct = min(30, max(0, int(data["member_discount_pct"])))
+    if "stock" in data:
+        item.stock = max(0, int(data["stock"]))
+    if "price" in data:
+        item.price = Decimal(str(data["price"]))
+    if "exclusive_tag" in data:
+        item.exclusive_tag = str(data["exclusive_tag"]).strip()
+    item.save()
+    return JsonResponse({"ok": True, "id": item.id})
 
 
 @csrf_exempt
@@ -722,6 +758,7 @@ def api_equipment_order(request):
                 "quantity": order.quantity,
                 "original_total": float(order.original_total),
                 "sponsor_discount_amount": float(order.sponsor_discount_amount),
+                "member_discount_amount": float(order.member_discount_amount),
                 "points_redeemed": order.points_redeemed,
                 "points_discount_amount": float(order.points_discount_amount),
                 "final_payable": float(order.final_payable),
@@ -745,10 +782,17 @@ def api_equipment_orders(request):
                     "id": o.id,
                     "buyer_name": o.user.full_name or o.user.username,
                     "item_name": o.item.name,
+                    "sponsor_name": o.item.sponsor_name,
                     "quantity": o.quantity,
+                    "original_total": float(o.original_total),
                     "final_payable": float(o.final_payable),
                     "points_redeemed": o.points_redeemed,
                     "sponsor_discount_amount": float(o.sponsor_discount_amount),
+                    "member_discount_amount": float(o.member_discount_amount),
+                    "total_saved": float(
+                        o.sponsor_discount_amount + o.member_discount_amount + o.points_discount_amount
+                    ),
+                    "status": o.status,
                     "created_at": o.created_at.isoformat(),
                 }
                 for o in qs[:50]

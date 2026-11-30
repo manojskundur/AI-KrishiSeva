@@ -101,6 +101,8 @@ CREATE TABLE equipment_items (
     price NUMERIC(10, 2) NOT NULL,
     sponsor_name VARCHAR(100) DEFAULT 'AgriCare Sponsor',
     sponsor_discount_pct SMALLINT DEFAULT 10,
+    member_discount_pct SMALLINT DEFAULT 0,
+    exclusive_tag VARCHAR(60) DEFAULT 'Verified Farmer Exclusive',
     max_points_redeemable INTEGER DEFAULT 100,
     stock INTEGER DEFAULT 50,
     is_active BOOLEAN DEFAULT TRUE,
